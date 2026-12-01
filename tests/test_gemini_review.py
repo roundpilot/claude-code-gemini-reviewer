@@ -1,0 +1,255 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+from gemini_review import find_agy, review
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FAKE = os.path.join(HERE, "fake_agy.py")
+SCRIPT = os.path.join(os.path.dirname(HERE), "scripts", "gemini_review.py")
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True,
+                          env={**os.environ, **GIT_ENV}).stdout
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def norm(p):
+    return os.path.normcase(os.path.abspath(p))
+
+
+def pid_alive(pid):  # never os.kill(pid, 0): on Windows that sends CTRL_C_EVENT
+    for _ in range(20):
+        if os.name == "nt":
+            out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+            alive = str(pid) in out
+        elif os.path.isdir("/proc"):
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    alive = f.read().split(")")[-1].split()[0] != "Z"
+            except OSError:
+                alive = False
+        else:  # macOS has no /proc
+            stat = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True).stdout.strip()
+            alive = bool(stat) and not stat.startswith("Z")
+        if not alive:
+            return False
+        time.sleep(0.1)
+    return True
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        env = mock.patch.dict(os.environ)  # isolate from the user's own GEMINI_REVIEWER_MODEL
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("GEMINI_REVIEWER_MODEL", None)
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        root = tmp.name
+        self.repo = os.path.join(root, "with space", "repo")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q")
+        write(os.path.join(self.repo, "greet.py"), "def greet(name):\n    return f'Hello, {name}!'\n")
+        write(os.path.join(self.repo, "docs/superpowers/plans/p.md"), "# Plan\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "base")
+        self.base = git(self.repo, "rev-parse", "HEAD").strip()
+        write(os.path.join(self.repo, "greet.py"),
+              "def greet(name):\n    return f'Hello, {name}!'\n\n\ndef shout(name):\n    return greet(name).lower()\n")
+        git(self.repo, "commit", "-q", "-am", "shout")
+        self.head = git(self.repo, "rev-parse", "HEAD").strip()
+        write(os.path.join(self.repo, "big.txt"), "".join(f"line {i}\n" for i in range(5000)))
+        git(self.repo, "add", "big.txt")
+        git(self.repo, "commit", "-q", "-m", "big")
+        self.head2 = git(self.repo, "rev-parse", "HEAD").strip()
+        git(self.repo, "checkout", "-q", self.head)
+        self.rng = f"{self.base}..{self.head}"
+        self.empty_repo = os.path.join(root, "empty")
+        os.makedirs(self.empty_repo)
+        git(self.empty_repo, "init", "-q")
+        self.plain_dir = os.path.join(root, "plain")
+        os.makedirs(self.plain_dir)
+        self.outside_doc = os.path.join(root, "outside", "design.md")
+        write(self.outside_doc, "# Design\n")
+        self.log = os.path.join(root, "agy.log")
+        os.environ["FAKE_AGY_LOG"] = self.log
+        self.env_with_fake = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        self.env_with_fake.update(GEMINI_REVIEWER_AGY=FAKE, FAKE_AGY_MODE="ok")
+
+    def code(self, mode="ok", rng=None, doc=None, timeout_s=540):
+        os.environ["FAKE_AGY_MODE"] = mode
+        return review("code", self.repo, doc=doc, rng=rng or self.rng, agy=FAKE, timeout_s=timeout_s)
+
+    def last(self):
+        with open(self.log, encoding="utf-8") as f:
+            return json.loads(f.read().splitlines()[-1])
+
+    def prompt(self):
+        a = self.last()["argv"]
+        return a[a.index("-p") + 1]
+
+    def test_ok_returns_findings(self):
+        self.assertEqual(self.code(), "Gemini review (gemini-4-neon-high):\nCritical greet.py:5 wrong case ✓")
+
+    def test_model_setting(self):  # GEMINI_REVIEWER_MODEL picks the model; the header names it
+        os.environ["GEMINI_REVIEWER_MODEL"] = " gemini-9-test-high "
+        self.assertTrue(self.code().startswith("Gemini review (gemini-9-test-high):"))
+        a = self.last()["argv"]
+        self.assertEqual(a[a.index("--model") + 1], "gemini-9-test-high")
+
+    def test_default_model(self):
+        os.environ["GEMINI_REVIEWER_MODEL"] = "  "
+        self.code()
+        a = self.last()["argv"]
+        self.assertEqual(a[a.index("--model") + 1], "gemini-4-neon-high")
+
+    def test_agy_args(self):
+        self.code()
+        a = self.last()["argv"]
+        for x in ["--model", "gemini-4-neon-high", "--mode", "plan", "--output-format", "json"]:
+            self.assertIn(x, a)
+        self.assertNotIn("--print-timeout", a)
+
+    def test_runs_in_worktree_at_head(self):  # paths compared as strings: the worktree is gone by now
+        self.code()
+        c = self.last()
+        self.assertNotEqual(norm(c["cwd"]), norm(self.repo))
+        self.assertEqual(c["head"], self.head)
+
+    def test_writes_stay_in_worktree(self):
+        self.assertTrue(self.code(mode="write").startswith("Gemini review"))
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "AGY_WAS_HERE.txt")))
+        self.assertEqual(git(self.repo, "worktree", "list").count("\n"), 1)  # worktree removed
+
+    def test_no_commits_repo(self):  # design doc before the first commit
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        out = review("design", self.empty_repo, doc=self.outside_doc, agy=FAKE)
+        self.assertTrue(out.startswith("Gemini review"))
+        self.assertIn("doc.md", self.last()["pkg"])
+
+    def test_big_diff_goes_to_file(self):
+        self.code(rng=f"{self.base}..{self.head2}")
+        self.assertIn("review.diff", self.prompt())
+        self.assertGreater(self.last()["diff"].count("\n"), 5000)
+        self.assertLess(len(self.prompt()), 4000)
+
+    def test_code_package_contents(self):
+        self.code(doc="docs/superpowers/plans/p.md")
+        self.assertEqual(sorted(self.last()["pkg"]), ["commits.txt", "doc.md", "review.diff", "wt"])
+
+    def test_doc_kinds(self):
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        for kind in ("design", "plan"):
+            out = review(kind, self.repo, doc="docs/superpowers/plans/p.md", agy=FAKE)
+            self.assertTrue(out.startswith("Gemini review"))
+            self.assertIn("doc.md", self.prompt())
+
+    def test_relative_doc(self):  # resolved against repo, not the caller's cwd
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tempfile.gettempdir())
+        self.assertTrue(review("plan", self.repo, doc="docs/superpowers/plans/p.md", agy=FAKE).startswith("Gemini review"))
+
+    def test_doc_outside_repo(self):  # copied into the package
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        self.assertTrue(review("plan", self.repo, doc=self.outside_doc, agy=FAKE).startswith("Gemini review"))
+        self.assertIn("doc.md", self.last()["pkg"])
+
+    def test_repo_path_with_spaces(self):
+        self.assertIn(" ", self.repo)
+        self.assertTrue(self.code().startswith("Gemini review"))
+
+    def test_empty_reply_skips(self):
+        self.assertEqual(self.code(mode="empty"), "Gemini skipped: empty reply.")
+
+    def test_error_status_skips(self):
+        for m in ("error", "error0", "badjson"):
+            self.assertEqual(self.code(mode=m), "Gemini skipped: agy failed.", m)
+
+    def test_blocked_read_skips(self):
+        self.assertEqual(self.code(mode="blocked"), "Gemini skipped: a file read was blocked.")
+
+    def test_bad_range_forms_skip(self):  # only A..B with both ends
+        for r in ("a...b", f"{self.base}..", "HEAD~1"):
+            self.assertEqual(self.code(rng=r), "Gemini skipped: couldn't read the diff.", r)
+
+    def test_timeout_skips(self):
+        self.assertEqual(self.code(mode="hang", timeout_s=3), "Gemini skipped: timed out.")
+
+    def test_timeout_kills_grandchildren(self):  # final review: the limit must hold when agy leaves a child
+        start = time.monotonic()
+        self.assertEqual(self.code(mode="hang_child", timeout_s=3), "Gemini skipped: timed out.")
+        self.assertLess(time.monotonic() - start, 12)
+        self.assertEqual(git(self.repo, "worktree", "list").count("\n"), 1)
+        self.assertFalse(pid_alive(self.last()["child_pid"]))
+
+    def test_three_dot_range_skips(self):  # final review: a...b must not be read as "a." and "b"
+        self.assertEqual(self.code(rng=f"{self.base}...{self.head}"), "Gemini skipped: couldn't read the diff.")
+
+    def test_option_like_range_skips(self):  # final review: a range must never become a git option
+        for r in (f"--output=injected..{self.head}", f"-p..{self.head}", f"{self.base}..-p"):
+            self.assertEqual(self.code(rng=r), "Gemini skipped: couldn't read the diff.", r)
+        self.assertFalse(any(n.startswith("injected") for n in os.listdir(self.repo)))
+
+    def test_dotted_refs(self):  # tags like v7.0.2.1
+        git(self.repo, "tag", "v1.0", self.base)
+        self.assertTrue(self.code(rng=f"v1.0..{self.head}").startswith("Gemini review"))
+
+    def test_missing_agy_skips(self):
+        self.assertEqual(review("code", self.repo, rng=self.rng, agy="C:/nope/agy.exe"), "Gemini skipped: agy not found.")
+
+    def test_not_git_skips(self):
+        self.assertEqual(review("plan", self.plain_dir, doc=self.outside_doc, agy=FAKE), "Gemini skipped: not a git repo.")
+
+    def test_bad_range_skips(self):
+        self.assertEqual(self.code(rng="zzz..yyy"), "Gemini skipped: couldn't read the diff.")
+
+    def test_missing_args_skip(self):  # code without range, plan without doc, CLI with junk
+        self.assertEqual(review("code", self.repo, agy=FAKE), "Gemini skipped: couldn't read the diff.")
+        self.assertEqual(review("plan", self.repo, agy=FAKE), "Gemini skipped: agy failed.")
+        for args in (["--bogus"], ["--help"], []):
+            p = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, env=self.env_with_fake)
+            self.assertEqual((p.returncode, p.stdout.strip(), p.stderr), (0, b"Gemini skipped: agy failed.", b""), args)
+
+    def test_signed_out_skips(self):
+        self.assertEqual(self.code(mode="signedout"), "Gemini skipped: not signed in.")
+
+    def test_find_agy_linux_default(self):
+        local = os.path.join(os.path.dirname(self.log), "agy")
+        open(local, "w").close()
+        with mock.patch("os.name", "posix"), mock.patch("shutil.which", return_value=None),                 mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": ""}), mock.patch("os.path.expanduser", return_value=local):
+            self.assertEqual(find_agy(), local)
+
+    def test_find_agy_never_exe_off_windows(self):
+        with mock.patch("os.name", "posix"), mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": ""}),                 mock.patch("shutil.which", side_effect=lambda n: FAKE if n == "agy.exe" else None),                 mock.patch("os.path.expanduser", return_value="/nope/agy"):
+            self.assertIsNone(find_agy())
+
+    def test_agy_env_replaces_search(self):
+        with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": "/nope/agy"}):
+            self.assertIsNone(find_agy())
+        with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": FAKE}):
+            self.assertEqual(find_agy(), FAKE)
+
+    def test_cli_prints_utf8(self):
+        p = subprocess.run([sys.executable, SCRIPT, "--kind", "code", "--repo", self.repo, "--range", self.rng],
+                           env=self.env_with_fake, capture_output=True)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("✓", p.stdout.decode("utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

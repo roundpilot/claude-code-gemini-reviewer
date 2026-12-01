@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GEMINI_REVIEWER_HOOK=1 sh \"${CLAUDE_PLUGIN_ROOT}/bin/gemini-py\" \"${CLAUDE_PLUGIN_ROOT}/scripts/gemini_context.py\" \"${CLAUDE_PLUGIN_ROOT}\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Agent|Task|Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GEMINI_REVIEWER_HOOK=1 sh \"${CLAUDE_PLUGIN_ROOT}/bin/gemini-py\" \"${CLAUDE_PLUGIN_ROOT}/scripts/gemini_reminder.py\" \"${CLAUDE_PLUGIN_ROOT}\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

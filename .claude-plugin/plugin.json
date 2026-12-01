@@ -1,0 +1,19 @@
+{
+  "name": "gemini-reviewer",
+  "version": "1.0.0",
+  "description": "Claude Code plugin: a second opinion from Gemini on your design, plan and final code reviews, through Google Antigravity.",
+  "author": {
+    "name": "roundpilot"
+  },
+  "keywords": [
+    "claude-code",
+    "review",
+    "gemini",
+    "antigravity",
+    "superpowers",
+    "second-opinion"
+  ],
+  "homepage": "https://github.com/roundpilot/claude-code-gemini-reviewer",
+  "repository": "https://github.com/roundpilot/claude-code-gemini-reviewer",
+  "license": "MIT"
+}

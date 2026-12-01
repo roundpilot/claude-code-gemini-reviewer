@@ -1,0 +1,14 @@
+{
+  "name": "roundpilot",
+  "description": "roundpilot's Claude Code plugins.",
+  "owner": {
+    "name": "roundpilot"
+  },
+  "plugins": [
+    {
+      "name": "gemini-reviewer",
+      "source": "./",
+      "description": "Claude Code plugin: a second opinion from Gemini on your design, plan and final code reviews, through Google Antigravity."
+    }
+  ]
+}
