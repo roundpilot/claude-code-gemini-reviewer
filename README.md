@@ -71,15 +71,6 @@ flowchart LR
 
 Per-task reviews stay Claude-only: a plan can have twenty tasks, and Gemini on each would add up. Ponytail's "what can be cut" reviews stay Claude-only too.
 
----|:---:|:---:|
-| Design doc | ✓ | ✓ |
-| Plan | ✓ | ✓ |
-| Each task's review | ✓ | |
-| Final whole-branch review | ✓ | ✓ |
-| A review you ask for | ✓ | ✓ |
-
-Per-task reviews stay Claude-only: a plan can have twenty tasks, and Gemini on each would add up.
-
 ---
 
 ## Install in two minutes
