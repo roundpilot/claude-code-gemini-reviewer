@@ -3,7 +3,7 @@
 ## 1.0.0 (2026-12-01)
 
 - Gemini reviews designs, plans and code beside Claude, in any workflow.
-- Review skills like `/code-review` trigger it; superpowers stages do automatically.
+- Any review skill, such as `/code-review`, triggers it too.
 - Reviews run in a throwaway worktree, so your checkout is never touched.
 - Claude runs each review in the background and merges both findings lists.
 - The reviewer model is a setting: `GEMINI_REVIEWER_MODEL`, default `gemini-4-neon-high`.

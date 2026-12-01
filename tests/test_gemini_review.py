@@ -64,7 +64,7 @@ class ReviewTests(unittest.TestCase):
         os.makedirs(self.repo)
         git(self.repo, "init", "-q")
         write(os.path.join(self.repo, "greet.py"), "def greet(name):\n    return f'Hello, {name}!'\n")
-        write(os.path.join(self.repo, "docs/superpowers/plans/p.md"), "# Plan\n")
+        write(os.path.join(self.repo, "docs/plans/p.md"), "# Plan\n")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "base")
         self.base = git(self.repo, "rev-parse", "HEAD").strip()
@@ -148,13 +148,13 @@ class ReviewTests(unittest.TestCase):
         self.assertLess(len(self.prompt()), 4000)
 
     def test_code_package_contents(self):
-        self.code(doc="docs/superpowers/plans/p.md")
+        self.code(doc="docs/plans/p.md")
         self.assertEqual(sorted(self.last()["pkg"]), ["commits.txt", "doc.md", "review.diff", "wt"])
 
     def test_doc_kinds(self):
         os.environ["FAKE_AGY_MODE"] = "ok"
         for kind in ("design", "plan"):
-            out = review(kind, self.repo, doc="docs/superpowers/plans/p.md", agy=FAKE)
+            out = review(kind, self.repo, doc="docs/plans/p.md", agy=FAKE)
             self.assertTrue(out.startswith("Gemini review"))
             self.assertIn("doc.md", self.prompt())
 
@@ -162,7 +162,7 @@ class ReviewTests(unittest.TestCase):
         os.environ["FAKE_AGY_MODE"] = "ok"
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tempfile.gettempdir())
-        self.assertTrue(review("plan", self.repo, doc="docs/superpowers/plans/p.md", agy=FAKE).startswith("Gemini review"))
+        self.assertTrue(review("plan", self.repo, doc="docs/plans/p.md", agy=FAKE).startswith("Gemini review"))
 
     def test_doc_outside_repo(self):  # copied into the package
         os.environ["FAKE_AGY_MODE"] = "ok"

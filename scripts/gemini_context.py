@@ -5,7 +5,7 @@ import sys
 from gemini_reminder import command
 
 RULES = """Gemini second reviewer (gemini-reviewer plugin):
-- In any workflow, design docs, plans, whole-branch or pull-request code reviews, and reviews the user asks for also get a Gemini review through Google Antigravity. Skip small per-task reviews inside a longer plan, and not ponytail reviews.
+- In any workflow, design docs, plans, whole-branch or pull-request code reviews, and reviews the user asks for also get a Gemini review through Google Antigravity. Skip small per-task reviews inside a longer plan.
 - Run it yourself as a background Bash task (run_in_background: true), in the same message as any Claude reviewer, and read the result when notified:
   {cmd} --kind design|plan|code --repo "<repo>" [--doc "<path>"] [--range <base>..<head>]
   Design and plan need --doc. Code needs --range and takes the plan or spec as an optional --doc.

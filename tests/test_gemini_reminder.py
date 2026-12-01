@@ -59,12 +59,12 @@ class ReminderTests(unittest.TestCase):
             self.assertNotIn("--range", t)
 
     def test_review_skill_reminds(self):  # any workflow: Claude Code's own review skills trigger it too
-        for name in ("code-review", "security-review", "superpowers:requesting-code-review"):
+        for name in ("code-review", "security-review", "superpowers:requesting-code-review", "ponytail:ponytail-review", "acme:quick-review"):
             t = reminder({"tool_name": "Skill", "cwd": "C:/my repo", "tool_input": {"skill": name}}, root=ROOT)
             self.assertIn(CMD + ' --kind code --repo "C:/my repo"', t, name)
 
     def test_excluded_skills_are_silent(self):
-        for name in ("ponytail:ponytail-review", "gemini-reviewer:review", "gemini-reviewer:setup", "superpowers:brainstorming"):
+        for name in ("gemini-reviewer:review", "gemini-reviewer:setup", "some-plugin:brainstorm"):
             self.assertIsNone(reminder({"tool_name": "Skill", "cwd": "C:/r", "tool_input": {"skill": name}}), name)
 
     def test_task_reviewer_is_silent(self):

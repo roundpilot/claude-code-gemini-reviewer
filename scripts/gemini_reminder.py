@@ -48,7 +48,7 @@ def reminder(event, root=""):
                 f"Merge its findings with this review.")
     if tool == "Skill":
         name = (inp.get("skill") or "").lower()
-        if "review" in name and not name.startswith(("ponytail", "gemini-reviewer")):
+        if "review" in name and not name.startswith("gemini-reviewer"):
             return (f"Gemini review: a review started. Unless one already ran on the same work, run in the background: "
                     f'{cmd} --kind code --repo "{cwd}" --range <base>..<head> (the range under review) '
                     f'[--doc "<the plan or spec>"]. Merge its findings with this review.')

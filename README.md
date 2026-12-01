@@ -8,7 +8,7 @@
 ![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f)
 ![for](https://img.shields.io/badge/for-Claude%20Code-d97757)
 ![reviewer](https://img.shields.io/badge/reviewer-Gemini%20via%20Antigravity-1a73e8)
-![works with](https://img.shields.io/badge/works%20with-any%20workflow%20%C2%B7%20superpowers-orange)
+![works with](https://img.shields.io/badge/works%20with-any%20workflow-orange)
 
 </div>
 
@@ -32,7 +32,7 @@ Final review: Claude + Gemini
 [Gemini] Minor      gemini_reminder.py:26  A relative path with no cwd builds a bogus absolute path.
 ```
 
-- **Works in any workflow.** Claude adds a Gemini review whenever it reviews a design, a plan or code, including Claude Code's own `/code-review` and `/security-review`. With [superpowers](https://github.com/obra/superpowers) it joins every design, plan and final review automatically.
+- **Works in any workflow.** Claude adds a Gemini review whenever it reviews a design, a plan or code, including when a review skill such as Claude Code's own `/code-review` or `/security-review` starts.
 - **Parallel.** Gemini runs in the background beside Claude's reviewer, so it adds almost no waiting.
 - **Read-only.** Gemini works in a throwaway copy of your repo that is deleted afterwards. Your checkout is never touched.
 - **Never in the way.** If Gemini can't run, you get one line saying why, and Claude carries on alone.
@@ -47,7 +47,7 @@ Final review: Claude + Gemini
 | A review skill starts (`/code-review`, `/security-review`, …) | A reminder makes sure Gemini runs on the same work |
 | You ask: `/gemini-reviewer:review` | Gemini reviews what you name |
 
-**With [superpowers](https://github.com/obra/superpowers),** Gemini joins each stage automatically:
+**Optional: if you use the [superpowers](https://github.com/obra/superpowers) plugin,** Gemini also joins each of its stages automatically:
 
 ```mermaid
 flowchart LR
@@ -69,7 +69,7 @@ flowchart LR
 | Final whole-branch review | ✓ | ✓ |
 | A review you ask for | ✓ | ✓ |
 
-Per-task reviews stay Claude-only: a plan can have twenty tasks, and Gemini on each would add up. Ponytail's "what can be cut" reviews stay Claude-only too.
+Per-task reviews stay Claude-only: a plan can have twenty tasks, and Gemini on each would add up.
 
 ---
 
@@ -127,7 +127,7 @@ The first Gemini review in a project asks permission to run its command. Choose 
 
 ### Automatically
 
-Nothing to do. When Claude reviews a design, a plan or code, or a review skill like `/code-review` starts, it runs Gemini alongside. In a superpowers workflow that also covers every design doc, plan and final review.
+Nothing to do. When Claude reviews a design, a plan or code, or a review skill like `/code-review` starts, it runs Gemini alongside.
 
 ### By hand
 
@@ -228,7 +228,7 @@ Every problem ends in one line starting `Gemini skipped:`, and Claude carries on
 | `empty reply` | Gemini answered with nothing. Try again. |
 | `agy failed` | Run `/gemini-reviewer:setup`: it checks sign-in and whether your model still exists (Google renames them; see *Choosing the model and reasoning level*). Otherwise run `agy` in a terminal, often quota or an update. |
 
-**The plugin doesn't seem to do anything.** Start a new session after installing; plugins load at session start. Then run `/code-review` on a branch: a "Gemini review" reminder should appear. In a superpowers project, writing a plan shows one too.
+**The plugin doesn't seem to do anything.** Start a new session after installing; plugins load at session start. Then run `/code-review` on a branch: a "Gemini review" reminder should appear.
 
 **Install fails with a git error.** Check you can reach GitHub: `git ls-remote https://github.com/roundpilot/claude-code-gemini-reviewer.git` should print a line ending in `refs/heads/main`.
 
