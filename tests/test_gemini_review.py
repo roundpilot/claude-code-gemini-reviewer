@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 
-from gemini_review import find_agy, review
+from gemini_review import configured_timeout_s, find_agy, review
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_agy.py")
@@ -57,6 +57,7 @@ class ReviewTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop("GEMINI_REVIEWER_MODEL", None)
+        os.environ.pop("GEMINI_REVIEWER_TIMEOUT", None)
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         root = tmp.name
@@ -90,7 +91,7 @@ class ReviewTests(unittest.TestCase):
         self.env_with_fake = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
         self.env_with_fake.update(GEMINI_REVIEWER_AGY=FAKE, FAKE_AGY_MODE="ok")
 
-    def code(self, mode="ok", rng=None, doc=None, timeout_s=540):
+    def code(self, mode="ok", rng=None, doc=None, timeout_s=None):
         os.environ["FAKE_AGY_MODE"] = mode
         return review("code", self.repo, doc=doc, rng=rng or self.rng, agy=FAKE, timeout_s=timeout_s)
 
@@ -186,6 +187,20 @@ class ReviewTests(unittest.TestCase):
     def test_bad_range_forms_skip(self):  # only A..B with both ends
         for r in ("a...b", f"{self.base}..", "HEAD~1"):
             self.assertEqual(self.code(rng=r), "Gemini skipped: couldn't read the diff.", r)
+
+    def test_default_timeout_is_30_minutes(self):
+        self.assertEqual(configured_timeout_s(), 1800)
+
+    def test_timeout_setting_in_minutes(self):
+        for value, expected in (("45", 2700), ("0.5", 30), (" 10 ", 600), ("abc", 1800), ("0", 1800), ("-5", 1800), ("", 1800)):
+            os.environ["GEMINI_REVIEWER_TIMEOUT"] = value
+            self.assertEqual(configured_timeout_s(), expected, value)
+
+    def test_review_uses_timeout_setting(self):  # no explicit limit: the setting decides
+        os.environ["GEMINI_REVIEWER_TIMEOUT"] = "0.05"  # 3 seconds
+        start = time.monotonic()
+        self.assertEqual(self.code(mode="hang"), "Gemini skipped: timed out.")
+        self.assertLess(time.monotonic() - start, 15)
 
     def test_timeout_skips(self):
         self.assertEqual(self.code(mode="hang", timeout_s=3), "Gemini skipped: timed out.")

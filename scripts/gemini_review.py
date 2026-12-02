@@ -12,6 +12,17 @@ import tempfile
 DEFAULT_MODEL = "gemini-4-neon-high"
 
 
+DEFAULT_TIMEOUT_S = 1800
+
+
+def configured_timeout_s():
+    try:
+        minutes = float((os.environ.get("GEMINI_REVIEWER_TIMEOUT") or "").strip())
+    except ValueError:
+        return DEFAULT_TIMEOUT_S
+    return round(minutes * 60) if minutes > 0 else DEFAULT_TIMEOUT_S
+
+
 def model():
     return (os.environ.get("GEMINI_REVIEWER_MODEL") or "").strip() or DEFAULT_MODEL
 
@@ -60,9 +71,9 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], capture_output=True)
 
 
-def review(kind, repo, doc=None, rng=None, agy=None, timeout_s=540):
+def review(kind, repo, doc=None, rng=None, agy=None, timeout_s=None):
     try:
-        return _review(kind, repo, doc, rng, agy, timeout_s)
+        return _review(kind, repo, doc, rng, agy, timeout_s or configured_timeout_s())
     except Exception:
         return skip("agy failed")
 

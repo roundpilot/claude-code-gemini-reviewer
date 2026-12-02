@@ -10,7 +10,8 @@ RULES = """Gemini second reviewer (gemini-reviewer plugin):
   {cmd} --kind design|plan|code --repo "<repo>" [--doc "<path>"] [--range <base>..<head>]
   Design and plan need --doc. Code needs --range and takes the plan or spec as an optional --doc.
 - Merge both reviews into one list; tag each finding [Claude], [Gemini] or [both]. Check every Gemini finding against the code before acting on it.
-- If it prints "Gemini skipped: ...", show that line and carry on. If the reason is agy not found, not signed in or agy failed, suggest /gemini-reviewer:setup."""
+- If it prints "Gemini skipped: ...", show that line. If the reason is agy not found, not signed in or agy failed, suggest /gemini-reviewer:setup.
+- "timed out" means try again, not skip: rerun once with less to read (a smaller range or one document), and tell the user they can raise the limit (default 30 minutes) with GEMINI_REVIEWER_TIMEOUT in minutes, in the env section of ~/.claude/settings.json. Only then carry on without Gemini."""
 
 
 def main():

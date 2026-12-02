@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 (2026-12-02)
+
+- Reviews may run 30 minutes instead of 9; big design reviews need it.
+- Set your own limit in minutes with `GEMINI_REVIEWER_TIMEOUT`.
+- On a time-out, Claude retries once with less to read before skipping.
+
 ## 1.0.1 (2026-12-02)
 
 - Setup runs Google's agy installer after you approve; a `!` line only if blocked.

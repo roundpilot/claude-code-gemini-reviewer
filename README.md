@@ -4,7 +4,7 @@
 
 **A Claude Code plugin that adds Google's Gemini as a second reviewer, beside Claude.**
 
-![version](https://img.shields.io/badge/version-1.0.1-6f42c1)
+![version](https://img.shields.io/badge/version-1.0.2-6f42c1)
 ![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f)
 ![for](https://img.shields.io/badge/for-Claude%20Code-d97757)
 ![reviewer](https://img.shields.io/badge/reviewer-Gemini%20via%20Antigravity-1a73e8)
@@ -193,6 +193,20 @@ To go back to the default, delete the line.
 
 **When Google renames or retires a model,** reviews start saying `Gemini skipped: agy failed.` Run `/gemini-reviewer:setup`: it says the model is gone and lists the ones you have.
 
+### Time limit
+
+A review stops after **30 minutes**, so a stuck one can't run for hours. Reviews run in the background, so a long one doesn't hold up your session. To change the limit, set it in minutes in the same `env` section as the model:
+
+```json
+{
+  "env": {
+    "GEMINI_REVIEWER_TIMEOUT": "45"
+  }
+}
+```
+
+Start a new session afterwards. If a review times out, Claude tries once more with less to read before carrying on without Gemini.
+
 ### What a result looks like
 
 ```text
@@ -201,7 +215,7 @@ Critical, greet.py:5, shout() calls .lower() instead of .upper().
 Important, test_greet.py:4, Missing unit test for shout().
 ```
 
-Small changes take about a minute. A whole branch takes a few minutes. The limit is 9 minutes.
+Small changes take about a minute. A whole branch takes a few minutes; a design checked against a large codebase can take 10 or more. The limit is 30 minutes (see below).
 
 ---
 
@@ -211,7 +225,7 @@ Small changes take about a minute. A whole branch takes a few minutes. The limit
 2. The script makes a **throwaway git worktree** at the reviewed commit, and writes the diff, commit list and any plan or spec into a temporary folder.
 3. It runs `agy` headless on the configured Gemini model (by default **Gemini 4 Neon, High**) in **plan mode**. Gemini can read and search files but has no shell, and works only in the throwaway copy.
 4. Gemini's findings come back as one line each: severity, `file:line`, problem.
-5. The worktree and temporary files are deleted. If the review hangs, the whole process tree is ended at 9 minutes.
+5. The worktree and temporary files are deleted. If the review hangs, the whole process tree is ended when the time limit runs out (30 minutes unless you change it).
 
 **What Gemini sees:** the tracked files at the reviewed commit, the diff, and the plan or spec you point it at. It also reads the project's own `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` for conventions.
 
@@ -231,7 +245,7 @@ Every problem ends in one line starting `Gemini skipped:`, and Claude carries on
 | `not a git repo` | Gemini reviews git repositories only. |
 | `couldn't read the diff` | The commit range is wrong. Use `base..head` with commits that exist. |
 | `a file read was blocked` | Gemini tried to read outside the repo. Usually a path in the plan; try again. |
-| `timed out` | The review took over 9 minutes. Try a smaller range. |
+| `timed out` | The review hit its time limit (30 minutes by default). Claude retries once with less to read; to allow longer, set `GEMINI_REVIEWER_TIMEOUT` (see *Time limit*). |
 | `empty reply` | Gemini answered with nothing. Try again. |
 | `agy failed` | Run `/gemini-reviewer:setup`: it checks sign-in and whether your model still exists (Google renames them; see *Choosing the model and reasoning level*). Otherwise run `agy` in a terminal, often quota or an update. |
 
