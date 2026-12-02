@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 DEFAULT_MODEL = "gemini-4-neon-high"
 
@@ -26,6 +27,7 @@ def configured_timeout_s():
 def model():
     return (os.environ.get("GEMINI_REVIEWER_MODEL") or "").strip() or DEFAULT_MODEL
 
+QUOTA = re.compile(r"resource.?exhausted|429|quota|rate.?limit", re.IGNORECASE)
 SIGN_IN = re.compile(r"sign(ed)? in|login|unauthenticated|auth", re.IGNORECASE)
 RANGE = re.compile(r"^(?![-.])(\S+?)\.\.(?![-.])(\S+)$")  # A..B only; no leading "-" so it never becomes a git option
 
@@ -50,6 +52,40 @@ MIDDLES = {
 
 def skip(reason):
     return f"Gemini skipped: {reason}."
+
+
+QUOTA_PAUSE_S = 5 * 3600  # Google refreshes the shared Gemini quota every five hours
+
+
+def _quota_file():
+    return os.path.join(os.environ.get("GEMINI_REVIEWER_STATE_DIR") or os.path.expanduser("~/.cache/gemini-reviewer"), "quota.json")
+
+
+def _quota_until():
+    try:
+        with open(_quota_file(), encoding="utf-8") as f:
+            return float(json.load(f)["until"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _clear_quota_pause():
+    try:
+        os.remove(_quota_file())
+    except OSError:
+        pass
+
+
+def _quota_skip(until=None):
+    if until is None:
+        until = time.time() + QUOTA_PAUSE_S
+        try:
+            os.makedirs(os.path.dirname(_quota_file()), exist_ok=True)
+            with open(_quota_file(), "w", encoding="utf-8") as f:
+                json.dump({"until": until}, f)
+        except OSError:
+            pass
+    return skip(f"quota used up; trying again after {time.strftime('%H:%M', time.localtime(until))}")
 
 
 def find_agy():
@@ -82,6 +118,11 @@ def _review(kind, repo, doc, rng, agy, timeout_s):
     agy = agy or find_agy()
     if not agy or not os.path.isfile(agy):
         return skip("agy not found")
+    until = _quota_until()
+    if until is not None:
+        if time.time() < until:
+            return _quota_skip(until)
+        _clear_quota_pause()
     top = git(repo, "rev-parse", "--show-toplevel")
     if top.returncode != 0:
         return skip("not a git repo")
@@ -137,14 +178,18 @@ def _run(agy, kind, pkg, cwd, timeout_s):
         stdout.seek(0)
         stderr.seek(0)
         raw, err = stdout.read(), stderr.read().decode("utf-8", "replace")
-    if p.returncode != 0 and SIGN_IN.search(err):
+    failed = p.returncode != 0
+    text = raw.decode("utf-8", "replace")
+    if failed and QUOTA.search(err):
+        return _quota_skip()
+    if failed and SIGN_IN.search(err):
         return skip("not signed in")
     try:
-        out = json.loads(raw.decode("utf-8", "replace"))
+        out = json.loads(text)
     except ValueError:
         return skip("agy failed")
-    if p.returncode != 0 or not isinstance(out, dict) or out.get("status") != "SUCCESS":
-        return skip("agy failed")
+    if failed or not isinstance(out, dict) or out.get("status") != "SUCCESS":
+        return _quota_skip() if QUOTA.search(text) else skip("agy failed")
     response = out.get("response")
     if not isinstance(response, str) or not response.strip():
         denied = out.get("denied_actions") or []

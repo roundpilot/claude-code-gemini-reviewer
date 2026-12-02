@@ -61,6 +61,7 @@ class ReviewTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         root = tmp.name
+        os.environ["GEMINI_REVIEWER_STATE_DIR"] = os.path.join(root, "state")  # never the user's real quota pause
         self.repo = os.path.join(root, "with space", "repo")
         os.makedirs(self.repo)
         git(self.repo, "init", "-q")
@@ -239,6 +240,25 @@ class ReviewTests(unittest.TestCase):
         for args in (["--bogus"], ["--help"], []):
             p = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, env=self.env_with_fake)
             self.assertEqual((p.returncode, p.stdout.strip(), p.stderr), (0, b"Gemini skipped: agy failed.", b""), args)
+
+    def test_quota_skips(self):
+        for mode in ("quota", "quota_json"):
+            os.environ["GEMINI_REVIEWER_STATE_DIR"] = os.path.join(os.path.dirname(self.log), "state-" + mode)
+            self.assertRegex(self.code(mode=mode), r"^Gemini skipped: quota used up; trying again after \d\d:\d\d\.$", mode)
+
+    def test_quota_pauses_next_reviews(self):  # no agy call until the pause ends
+        first = self.code(mode="quota")
+        calls = len(open(self.log, encoding="utf-8").read().splitlines())
+        self.assertEqual(self.code(mode="ok"), first)
+        self.assertEqual(len(open(self.log, encoding="utf-8").read().splitlines()), calls)
+
+    def test_quota_pause_expires(self):  # once the pause is over, reviews run again and the pause is cleared
+        os.makedirs(os.environ["GEMINI_REVIEWER_STATE_DIR"], exist_ok=True)
+        state = os.path.join(os.environ["GEMINI_REVIEWER_STATE_DIR"], "quota.json")
+        with open(state, "w") as f:
+            json.dump({"until": time.time() - 1}, f)
+        self.assertTrue(self.code(mode="ok").startswith("Gemini review"))
+        self.assertFalse(os.path.exists(state))
 
     def test_signed_out_skips(self):
         self.assertEqual(self.code(mode="signedout"), "Gemini skipped: not signed in.")

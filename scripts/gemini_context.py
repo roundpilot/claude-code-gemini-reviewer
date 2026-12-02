@@ -11,6 +11,7 @@ RULES = """Gemini second reviewer (gemini-reviewer plugin):
   Design and plan need --doc. Code needs --range and takes the plan or spec as an optional --doc.
 - Merge both reviews into one list; tag each finding [Claude], [Gemini] or [both]. Check every Gemini finding against the code before acting on it.
 - If it prints "Gemini skipped: ...", show that line. If the reason is agy not found, not signed in or agy failed, suggest /gemini-reviewer:setup.
+- "quota used up; trying again after HH:MM" means the user's Gemini quota (shared by all Gemini models, refreshed every 5 hours, with a weekly cap) has run out: don't retry and don't suggest setup. The first time, tell the user that Gemini reviews pause until that time and then resume by themselves, that `/usage` inside agy shows what's left, and that paid Google AI plans can enable AI credits in Google's settings. Keep starting Gemini reviews at the usual points: until then they skip instantly without calling Google.
 - "timed out" means try again, not skip: rerun once with less to read (a smaller range or one document), and tell the user they can raise the limit (default 30 minutes) with GEMINI_REVIEWER_TIMEOUT in minutes, in the env section of ~/.claude/settings.json. Only then carry on without Gemini."""
 
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 (2026-12-02)
+
+- A used-up Gemini quota shows "quota used up" instead of "agy failed".
+- Reviews then pause for 5 hours, skipping instantly, and resume by themselves.
+- Claude tells you once and keeps reviewing with Claude meanwhile.
+
 ## 1.0.2 (2026-12-02)
 
 - Reviews may run 30 minutes instead of 9; big design reviews need it.

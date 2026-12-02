@@ -14,7 +14,7 @@ class ContextTests(unittest.TestCase):
         h = json.loads(p.stdout)["hookSpecificOutput"]
         self.assertEqual(h["hookEventName"], "SessionStart")
         for s in ("run_in_background", 'sh "C:/p/bin/gemini-py" "C:/p/scripts/gemini_review.py"',
-                  "[Claude], [Gemini] or [both]", "any workflow", "/gemini-reviewer:setup", "GEMINI_REVIEWER_TIMEOUT"):
+                  "[Claude], [Gemini] or [both]", "any workflow", "/gemini-reviewer:setup", "GEMINI_REVIEWER_TIMEOUT", "quota used up", "/usage"):
             self.assertIn(s, h["additionalContext"])
         self.assertNotIn("ponytail", h["additionalContext"].lower())
 

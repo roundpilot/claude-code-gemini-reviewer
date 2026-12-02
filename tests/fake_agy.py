@@ -56,6 +56,11 @@ elif mode == "badjson":
 elif mode == "blocked":
     print(json.dumps({"status": "SUCCESS", "response": "",
                       "denied_actions": [{"action": "read_file", "display_name": "ReadFile"}]}))
+elif mode == "quota":  # quota used up, reported on stderr as headless agy does for API failures
+    print('AGY_ERROR: {"status": "RESOURCE_EXHAUSTED", "code": 429, "message": "Gemini quota exhausted"}', file=sys.stderr)
+    sys.exit(1)
+elif mode == "quota_json":  # the same, reported in the JSON result instead
+    print(json.dumps({"status": "ERROR", "error": "Rate limit reached for Gemini models; try again later"}))
 elif mode == "signedout":
     print("Not signed in. Run agy to sign in.", file=sys.stderr)
     sys.exit(1)
