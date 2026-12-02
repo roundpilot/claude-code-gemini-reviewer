@@ -3,11 +3,25 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock as _mock
+
+
+def _isolate_env(test):  # never read the user's own settings or state
+    env = _mock.patch.dict("os.environ")
+    env.start()
+    test.addCleanup(env.stop)
+    import os as _os, tempfile as _tempfile
+    for name in ("GEMINI_REVIEWER_MODEL", "GEMINI_REVIEWER_TIMEOUT", "GEMINI_REVIEWER_AUTO"):
+        _os.environ.pop(name, None)
+    _os.environ["GEMINI_REVIEWER_STATE_DIR"] = _tempfile.mkdtemp()
 
 HOOK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "gemini_context.py")
 
 
 class ContextTests(unittest.TestCase):
+    def setUp(self):
+        _isolate_env(self)
+
     def test_context_shape(self):
         p = subprocess.run([sys.executable, HOOK, r"C:\p"], capture_output=True)
         self.assertEqual((p.returncode, p.stderr), (0, b""))

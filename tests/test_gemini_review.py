@@ -92,9 +92,163 @@ class ReviewTests(unittest.TestCase):
         self.env_with_fake = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
         self.env_with_fake.update(GEMINI_REVIEWER_AGY=FAKE, FAKE_AGY_MODE="ok")
 
-    def code(self, mode="ok", rng=None, doc=None, timeout_s=None):
+    def code(self, mode="ok", rng=None, doc=None, timeout_s=None, **kw):
         os.environ["FAKE_AGY_MODE"] = mode
-        return review("code", self.repo, doc=doc, rng=rng or self.rng, agy=FAKE, timeout_s=timeout_s)
+        if not kw.get("uncommitted") and not kw.get("pr"):
+            rng = rng or self.rng
+        return review("code", self.repo, doc=doc, rng=rng, agy=FAKE, timeout_s=timeout_s, **kw)
+
+    def calls(self):
+        if not os.path.exists(self.log):
+            return 0
+        with open(self.log, encoding="utf-8") as f:
+            return len(f.read().splitlines())
+
+    # --- 1.1.0: uncommitted changes (manual) ---
+    def test_uncommitted_review(self):
+        before = git(self.repo, "status", "--porcelain")
+        write(os.path.join(self.repo, "greet.py"), "def greet(name):\n    return f'Hi, {name}!'\n")
+        write(os.path.join(self.repo, "notes.txt"), "new file\n")
+        status = git(self.repo, "status", "--porcelain")
+        out = self.code(uncommitted=True)
+        self.assertTrue(out.startswith("Gemini review"), out)
+        c = self.last()
+        self.assertIn("Hi, {name}", c["diff"])
+        self.assertIn("notes.txt", c["diff"])
+        self.assertIn("Hi, {name}", c["greet"])
+        self.assertIn("notes.txt", c["files"])
+        self.assertEqual(git(self.repo, "status", "--porcelain"), status)
+        self.assertNotEqual(before, status)
+
+    def test_uncommitted_includes_untracked_and_binary(self):
+        with open(os.path.join(self.repo, "blob.bin"), "wb") as f:
+            f.write(bytes(range(256)))
+        self.assertTrue(self.code(uncommitted=True).startswith("Gemini review"))
+        self.assertIn("blob.bin", self.last()["files"])
+
+    def test_uncommitted_nothing_to_review(self):
+        self.assertEqual(self.code(uncommitted=True), "Gemini skipped: no changes to review.")
+
+    # --- 1.1.0: pull requests (manual) ---
+    def add_origin_with_pr(self, number=7):
+        origin = os.path.join(os.path.dirname(self.repo), "origin.git")
+        subprocess.run(["git", "init", "-q", "--bare", origin], check=True, capture_output=True)
+        git(self.repo, "push", "-q", origin, f"{self.base}:refs/heads/main", f"{self.head}:refs/pull/{number}/head")
+        git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
+        git(self.repo, "remote", "add", "origin", origin)
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "remote", "set-head", "origin", "main")
+
+    def test_pr_review(self):
+        self.add_origin_with_pr(7)
+        out = self.code(pr="7")
+        self.assertTrue(out.startswith("Gemini review"), out)
+        self.assertIn("shout", self.last()["diff"])
+        self.assertEqual(self.last()["head"], self.head)
+
+    def test_pr_missing_skips(self):
+        self.assertEqual(self.code(pr="7"), "Gemini skipped: couldn't fetch that pull request.")
+        self.add_origin_with_pr(7)
+        self.assertEqual(self.code(pr="99"), "Gemini skipped: couldn't fetch that pull request.")
+
+    def test_pr_rejects_non_digits(self):
+        for bad in ("7; rm -rf /", "-1", "abc", ""):
+            self.assertEqual(self.code(pr=bad or "x"), "Gemini skipped: couldn't fetch that pull request.", bad)
+
+    # --- 1.1.0: focus and ask ---
+    def test_focus_in_prompt(self):
+        self.code(focus="security, tests,bogus")
+        p = self.prompt()
+        self.assertIn("Pay particular attention to: security, tests.", p)
+        self.assertNotIn("bogus", p)
+
+    def test_ask_question_text(self):
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        q = 'Why does "greet" say Hello?\nAnd where is it used?'
+        out = review("ask", self.repo, question=q, agy=FAKE)
+        self.assertTrue(out.startswith("Gemini answer (gemini-4-neon-high):"), out)
+        self.assertIn("question.md", self.prompt())
+        self.assertIn("question.md", self.last()["pkg"])
+
+    def test_ask_needs_question(self):
+        self.assertEqual(review("ask", self.repo, agy=FAKE), "Gemini skipped: no question.")
+
+    # --- 1.1.0: reuse an unchanged result ---
+    def test_cache_hit(self):
+        first = self.code()
+        n = self.calls()
+        second = self.code()
+        self.assertEqual(self.calls(), n)
+        self.assertRegex(second.splitlines()[0], r"^Gemini review \(gemini-4-neon-high\): \(cached from \d\d:\d\d\)$")
+        self.assertEqual(second.splitlines()[1:], first.splitlines()[1:])
+
+    def test_cache_key_changes(self):
+        self.code()
+        n = self.calls()
+        self.code(focus="security")
+        os.environ["GEMINI_REVIEWER_MODEL"] = "gemini-9-other-high"
+        self.code()
+        os.environ.pop("GEMINI_REVIEWER_MODEL")
+        self.code(rng=f"{self.base}..{self.head2}")
+        self.assertEqual(self.calls(), n + 3)
+
+    def test_cache_expires(self):
+        self.code()
+        cache = os.path.join(os.environ["GEMINI_REVIEWER_STATE_DIR"], "cache")
+        for name in os.listdir(cache):
+            path = os.path.join(cache, name)
+            old = time.time() - 25 * 3600
+            os.utime(path, (old, old))
+        n = self.calls()
+        self.code()
+        self.assertEqual(self.calls(), n + 1)
+
+    def test_fresh_bypasses_cache(self):
+        self.code()
+        n = self.calls()
+        self.code(fresh=True)
+        self.assertEqual(self.calls(), n + 1)
+
+    def test_cache_key_uses_commit_question_and_kind(self):
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        review("ask", self.repo, question="What does greet do?", agy=FAKE)
+        n = self.calls()
+        review("ask", self.repo, question="What does shout do?", agy=FAKE)
+        self.assertEqual(self.calls(), n + 1)
+        write(os.path.join(self.repo, "extra.py"), "x = 1\n")
+        git(self.repo, "add", "extra.py")
+        git(self.repo, "commit", "-q", "-m", "extra")
+        review("ask", self.repo, question="What does shout do?", agy=FAKE)
+        self.assertEqual(self.calls(), n + 2)
+        review("plan", self.repo, doc="docs/plans/p.md", agy=FAKE)
+        review("design", self.repo, doc="docs/plans/p.md", agy=FAKE)
+        self.assertEqual(self.calls(), n + 4)
+
+    def test_cache_served_during_quota_pause(self):
+        first = self.code()
+        os.makedirs(os.environ["GEMINI_REVIEWER_STATE_DIR"], exist_ok=True)
+        with open(os.path.join(os.environ["GEMINI_REVIEWER_STATE_DIR"], "quota.json"), "w") as f:
+            json.dump({"until": time.time() + 3600}, f)
+        self.assertIn("(cached from", self.code().splitlines()[0])
+        self.assertTrue(self.code(focus="security").startswith("Gemini skipped: quota used up"))
+        self.assertTrue(first.startswith("Gemini review"))
+
+    def test_uncommitted_skips_ignored_files_and_handles_renames(self):
+        write(os.path.join(self.repo, ".gitignore"), "secret.env\n")
+        write(os.path.join(self.repo, "secret.env"), "TOKEN=nope\n")
+        git(self.repo, "mv", "greet.py", "hello.py")
+        self.assertTrue(self.code(uncommitted=True).startswith("Gemini review"))
+        c = self.last()
+        self.assertNotIn("TOKEN=nope", c["diff"])
+        self.assertNotIn("secret.env", c["files"])
+        self.assertIn("hello.py", c["files"])
+        self.assertNotIn("greet.py", c["files"])
+
+    def test_skips_not_cached(self):
+        self.code(mode="empty")
+        n = self.calls()
+        self.assertTrue(self.code().startswith("Gemini review"))
+        self.assertEqual(self.calls(), n + 1)
 
     def last(self):
         with open(self.log, encoding="utf-8") as f:

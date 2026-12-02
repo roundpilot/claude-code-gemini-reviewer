@@ -4,6 +4,17 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock as _mock
+
+
+def _isolate_env(test):  # never read the user's own settings or state
+    env = _mock.patch.dict("os.environ")
+    env.start()
+    test.addCleanup(env.stop)
+    import os as _os, tempfile as _tempfile
+    for name in ("GEMINI_REVIEWER_MODEL", "GEMINI_REVIEWER_TIMEOUT", "GEMINI_REVIEWER_AUTO"):
+        _os.environ.pop(name, None)
+    _os.environ["GEMINI_REVIEWER_STATE_DIR"] = _tempfile.mkdtemp()
 from unittest import mock
 
 from gemini_setup import _models, check, sample
@@ -14,6 +25,7 @@ FAKE = os.path.join(HERE, "fake_agy.py")
 
 class SetupTests(unittest.TestCase):
     def setUp(self):
+        _isolate_env(self)
         env = mock.patch.dict(os.environ)  # isolate from the user's own GEMINI_REVIEWER_MODEL
         env.start()
         self.addCleanup(env.stop)

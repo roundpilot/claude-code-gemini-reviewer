@@ -34,6 +34,8 @@ entry = {
     "diff": open(diff_path, encoding="utf-8").read() if diff_path and os.path.exists(diff_path) else None,
     "pkg": sorted(os.listdir(pkg)) if pkg else None,
     "child_pid": child.pid if child else None,
+    "files": sorted(os.listdir(".")),
+    "greet": open("greet.py", encoding="utf-8").read() if os.path.exists("greet.py") else None,
 }
 with open(os.environ["FAKE_AGY_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps(entry) + "\n")
