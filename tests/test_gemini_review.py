@@ -242,9 +242,23 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual((p.returncode, p.stdout.strip(), p.stderr), (0, b"Gemini skipped: agy failed.", b""), args)
 
     def test_quota_skips(self):
-        for mode in ("quota", "quota_json"):
+        for mode in ("quota", "quota_json", "quota_noreset"):
             os.environ["GEMINI_REVIEWER_STATE_DIR"] = os.path.join(os.path.dirname(self.log), "state-" + mode)
             self.assertRegex(self.code(mode=mode), r"^Gemini skipped: quota used up; trying again after \d\d:\d\d\.$", mode)
+
+    def test_quota_pause_uses_reported_reset(self):  # "Resets in 2h3m44s" -> pause exactly that long
+        before = time.time()
+        self.code(mode="quota")
+        with open(os.path.join(os.environ["GEMINI_REVIEWER_STATE_DIR"], "quota.json")) as f:
+            until = json.load(f)["until"]
+        self.assertAlmostEqual(until - before, 2 * 3600 + 3 * 60 + 44, delta=15)
+
+    def test_quota_pause_defaults_to_five_hours(self):
+        before = time.time()
+        self.code(mode="quota_noreset")
+        with open(os.path.join(os.environ["GEMINI_REVIEWER_STATE_DIR"], "quota.json")) as f:
+            until = json.load(f)["until"]
+        self.assertAlmostEqual(until - before, 5 * 3600, delta=15)
 
     def test_quota_pauses_next_reviews(self):  # no agy call until the pause ends
         first = self.code(mode="quota")

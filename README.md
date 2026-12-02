@@ -4,7 +4,7 @@
 
 **A Claude Code plugin that adds Google's Gemini as a second reviewer, beside Claude.**
 
-![version](https://img.shields.io/badge/version-1.0.3-6f42c1)
+![version](https://img.shields.io/badge/version-1.0.4-6f42c1)
 ![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f)
 ![for](https://img.shields.io/badge/for-Claude%20Code-d97757)
 ![reviewer](https://img.shields.io/badge/reviewer-Gemini%20via%20Antigravity-1a73e8)
@@ -245,7 +245,7 @@ Every problem ends in one line starting `Gemini skipped:`, and Claude carries on
 | `not a git repo` | Gemini reviews git repositories only. |
 | `couldn't read the diff` | The commit range is wrong. Use `base..head` with commits that exist. |
 | `a file read was blocked` | Gemini tried to read outside the repo. Usually a path in the plan; try again. |
-| `quota used up; trying again after 19:40` | Your Gemini quota ran out. Google refreshes it every 5 hours (a weekly limit can last longer). Reviews skip instantly until the time shown, then resume by themselves. `/usage` inside `agy` shows what's left; paid Google AI plans can turn on AI credits for more. |
+| `quota used up; trying again after 19:40` | Your Gemini quota ran out. Google refreshes it every 5 hours (a weekly limit can last longer). Reviews skip instantly until the reset time Google reports (shown in the message), then resume by themselves. `/usage` inside `agy` shows what's left; paid Google AI plans can turn on AI credits for more. |
 | `timed out` | The review hit its time limit (30 minutes by default). Claude retries once with less to read; to allow longer, set `GEMINI_REVIEWER_TIMEOUT` (see *Time limit*). |
 | `empty reply` | Gemini answered with nothing. Try again. |
 | `agy failed` | Run `/gemini-reviewer:setup`: it checks sign-in and whether your model still exists (Google renames them; see *Choosing the model and reasoning level*). Otherwise run `agy` in a terminal, often quota or an update. |

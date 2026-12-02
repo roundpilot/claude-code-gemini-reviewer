@@ -55,6 +55,7 @@ def skip(reason):
 
 
 QUOTA_PAUSE_S = 5 * 3600  # Google refreshes the shared Gemini quota every five hours
+RESETS_IN = re.compile(r"resets in ((?:\d+[hms])+)", re.IGNORECASE)
 
 
 def _quota_file():
@@ -76,9 +77,17 @@ def _clear_quota_pause():
         pass
 
 
-def _quota_skip(until=None):
+def _reset_seconds(text):
+    m = RESETS_IN.search(text)
+    if not m:
+        return QUOTA_PAUSE_S
+    units = {"h": 3600, "m": 60, "s": 1}
+    return sum(int(n) * units[u] for n, u in re.findall(r"(\d+)([hms])", m.group(1).lower())) or QUOTA_PAUSE_S
+
+
+def _quota_skip(until=None, text=""):
     if until is None:
-        until = time.time() + QUOTA_PAUSE_S
+        until = time.time() + _reset_seconds(text)
         try:
             os.makedirs(os.path.dirname(_quota_file()), exist_ok=True)
             with open(_quota_file(), "w", encoding="utf-8") as f:
@@ -181,7 +190,7 @@ def _run(agy, kind, pkg, cwd, timeout_s):
     failed = p.returncode != 0
     text = raw.decode("utf-8", "replace")
     if failed and QUOTA.search(err):
-        return _quota_skip()
+        return _quota_skip(text=err + text)
     if failed and SIGN_IN.search(err):
         return skip("not signed in")
     try:
@@ -189,7 +198,7 @@ def _run(agy, kind, pkg, cwd, timeout_s):
     except ValueError:
         return skip("agy failed")
     if failed or not isinstance(out, dict) or out.get("status") != "SUCCESS":
-        return _quota_skip() if QUOTA.search(text) else skip("agy failed")
+        return _quota_skip(text=text) if QUOTA.search(text) else skip("agy failed")
     response = out.get("response")
     if not isinstance(response, str) or not response.strip():
         denied = out.get("denied_actions") or []

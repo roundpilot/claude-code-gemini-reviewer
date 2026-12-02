@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 (2026-12-02)
+
+- The quota pause ends at the reset time Google reports, not a 5-hour guess.
+
 ## 1.0.3 (2026-12-02)
 
 - A used-up Gemini quota shows "quota used up" instead of "agy failed".
