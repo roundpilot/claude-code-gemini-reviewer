@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -78,6 +79,38 @@ class SetupTests(unittest.TestCase):
     def test_check_other_available_model(self):
         with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_MODEL": "gemini-4-hydrogen-high"}):
             self.assertTrue(self.check()["model_ok"])
+
+    def test_status_fields(self):
+        from gemini_setup import status
+        state = os.environ["GEMINI_REVIEWER_STATE_DIR"]
+        with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready"}):
+            s = status()
+        for k in ("model", "model_ok", "signed_in", "timeout_minutes", "auto", "quota_paused_until", "cached_results"):
+            self.assertIn(k, s)
+        self.assertEqual((s["timeout_minutes"], s["auto"], s["quota_paused_until"], s["cached_results"]), (30, "on", None, 0))
+        with open(os.path.join(state, "quota.json"), "w") as f:
+            json.dump({"until": time.time() + 3600}, f)
+        os.makedirs(os.path.join(state, "cache"))
+        for name, age in (("fresh.txt", 60), ("old.txt", 25 * 3600)):
+            path = os.path.join(state, "cache", name)
+            open(path, "w").close()
+            os.utime(path, (time.time() - age, time.time() - age))
+        with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready",
+                                          "GEMINI_REVIEWER_TIMEOUT": "45", "GEMINI_REVIEWER_AUTO": "off"}):
+            s = status()
+        self.assertEqual((s["timeout_minutes"], s["auto"], s["cached_results"]), (45, "off", 1))
+        self.assertRegex(s["quota_paused_until"], r"^\d\d:\d\d$")
+        with open(os.path.join(state, "quota.json"), "w") as f:
+            json.dump({"until": time.time() - 60}, f)
+        with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready"}):
+            self.assertIsNone(status()["quota_paused_until"])
+
+    def test_cli_status_prints_json(self):
+        env = {**os.environ, "GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready"}
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "scripts", "gemini_setup.py"), "status"],
+                           capture_output=True, env=env)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn(b'"timeout_minutes": 30', p.stdout)
 
     def test_check_platform(self):
         self.assertIn(self.check()["platform"], ("windows", "linux", "macos"))

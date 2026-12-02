@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 (2026-12-02)
+
+- Review uncommitted changes: `/gemini-reviewer:review my uncommitted changes`.
+- Review a GitHub pull request by number; nothing in your repo changes.
+- Focus a review on security, performance, tests, simplicity, correctness or accessibility.
+- `/gemini-reviewer:ask`: ask Gemini a question about the codebase, read-only.
+- Claude may ask Gemini after two failed fix attempts, when automatic reviews are on.
+- `GEMINI_REVIEWER_AUTO=off` makes Gemini run only when you ask.
+- An unchanged review from the last 24 hours is reused instantly; ask for a fresh one.
+- `/gemini-reviewer:status` shows model, sign-in, limits, quota pause and reused results.
+
 ## 1.0.4 (2026-12-02)
 
 - The quota pause ends at the reset time Google reports, not a 5-hour guess.

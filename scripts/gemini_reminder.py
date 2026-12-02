@@ -1,5 +1,6 @@
 """PostToolUse hook: remind Claude to run a Gemini review at design docs, plans, final reviews and review skills."""
 import json
+import os
 import re
 import sys
 
@@ -17,12 +18,18 @@ def _is_abs(p):
     return p.startswith("/") or re.match(r"^[A-Za-z]:/", p) is not None
 
 
+def auto_on():
+    return (os.environ.get("GEMINI_REVIEWER_AUTO") or "on").strip().lower() != "off"
+
+
 def command(root):
     root = _slash(root).rstrip("/")
     return f'sh "{root}/bin/gemini-py" "{root}/scripts/gemini_review.py"'
 
 
 def reminder(event, root=""):
+    if not auto_on():
+        return None
     cmd = command(root)
     tool, cwd = event.get("tool_name"), _slash(event.get("cwd") or "")
     inp = event.get("tool_input") or {}

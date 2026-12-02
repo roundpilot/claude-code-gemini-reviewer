@@ -4,7 +4,7 @@
 
 **A Claude Code plugin that adds Google's Gemini as a second reviewer, beside Claude.**
 
-![version](https://img.shields.io/badge/version-1.0.4-6f42c1)
+![version](https://img.shields.io/badge/version-1.1.0-6f42c1)
 ![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f)
 ![for](https://img.shields.io/badge/for-Claude%20Code-d97757)
 ![reviewer](https://img.shields.io/badge/reviewer-Gemini%20via%20Antigravity-1a73e8)
@@ -140,8 +140,37 @@ Nothing to do. When Claude reviews a design, a plan or code, or a review skill l
 
 ```text
 /gemini-reviewer:review the current branch
-/gemini-reviewer:review docs/plans/new-billing.md
+/gemini-reviewer:review my uncommitted changes
+/gemini-reviewer:review PR 42
+/gemini-reviewer:review docs/plans/new-billing.md, focus on security
+/gemini-reviewer:ask why does login time out after a password reset?
+/gemini-reviewer:status
 ```
+
+| Command | What it does |
+|---|---|
+| `/gemini-reviewer:review` | Reviews a design doc, a plan, a branch or commit range, your **uncommitted changes**, or a GitHub **pull request**. Add a focus: security, performance, tests, simplicity, correctness or accessibility. |
+| `/gemini-reviewer:ask` | Asks Gemini a question about the codebase, for a second opinion on a bug or a design. Read-only, like reviews. |
+| `/gemini-reviewer:status` | Shows the model, sign-in, time limit, automatic reviews on or off, any quota pause, and reused results. |
+| `/gemini-reviewer:setup` | Installs and signs in `agy`, checks the model, runs a test review. |
+
+Uncommitted changes and pull requests are reviewed only when you ask. Claude never starts them by itself.
+
+**Unchanged work isn't reviewed twice.** If Gemini already reviewed exactly the same thing (same content, model and focus) in the last 24 hours, you get that result straight away, marked `(cached from 14:02)`. Ask for "a fresh review" to run it again.
+
+### Turning automatic reviews off
+
+To use Gemini only when you ask, add this to the `env` section of `~/.claude/settings.json` and start a new session:
+
+```json
+{
+  "env": {
+    "GEMINI_REVIEWER_AUTO": "off"
+  }
+}
+```
+
+The commands keep working. Delete the line to turn automatic reviews back on.
 
 ### Choosing the model and reasoning level
 
@@ -229,7 +258,7 @@ Small changes take about a minute. A whole branch takes a few minutes; a design 
 
 **What Gemini sees:** the tracked files at the reviewed commit, the diff, and the plan or spec you point it at. It also reads the project's own `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` for conventions.
 
-**What Gemini never sees:** your conversation with Claude, your global Claude settings, untracked files such as `.env`, or anything outside the repo.
+**What Gemini never sees:** your conversation with Claude, your global Claude settings, files your `.gitignore` ignores (such as `.env`), or anything outside the repo. Untracked files that aren't ignored are included only when you ask for a review of uncommitted changes.
 
 ---
 
@@ -244,6 +273,9 @@ Every problem ends in one line starting `Gemini skipped:`, and Claude carries on
 | `Python 3.10 not found` | Install Python 3.10 or newer: python.org on Windows, `brew install python` on macOS, your package manager on Linux. |
 | `not a git repo` | Gemini reviews git repositories only. |
 | `couldn't read the diff` | The commit range is wrong. Use `base..head` with commits that exist. |
+| `no changes to review` | You asked for uncommitted changes, but there aren't any. |
+| `couldn't fetch that pull request` | The number is wrong, or the repo has no GitHub `origin` remote you can read. |
+| `no question` | `/gemini-reviewer:ask` needs a question. |
 | `a file read was blocked` | Gemini tried to read outside the repo. Usually a path in the plan; try again. |
 | `quota used up; trying again after 19:40` | Your Gemini quota ran out. Google refreshes it every 5 hours (a weekly limit can last longer). Reviews skip instantly until the reset time Google reports (shown in the message), then resume by themselves. `/usage` inside `agy` shows what's left; paid Google AI plans can turn on AI credits for more. |
 | `timed out` | The review hit its time limit (30 minutes by default). Claude retries once with less to read; to allow longer, set `GEMINI_REVIEWER_TIMEOUT` (see *Time limit*). |
@@ -283,8 +315,8 @@ Uninstalling leaves `agy` and your Google sign-in in place. Remove `agy` separat
 | `scripts/gemini_review.py` | Runs one review and prints the findings or a skip line |
 | `scripts/gemini_reminder.py` | Hook: reminds Claude to run Gemini at the right moments |
 | `scripts/gemini_context.py` | Hook: gives each session the rules and the exact command |
-| `scripts/gemini_setup.py` | Setup's checker and sample-repo maker |
-| `skills/setup`, `skills/review` | `/gemini-reviewer:setup` and `/gemini-reviewer:review` |
+| `scripts/gemini_setup.py` | Setup's and status's checker, and the sample-repo maker |
+| `skills/` | `/gemini-reviewer:review`, `:ask`, `:status` and `:setup` |
 | `bin/gemini-py` | Finds a working Python 3.10+ on Windows, macOS and Linux |
 | `tests/` | `python -m unittest discover -s tests -t .` |
 

@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 
-from gemini_review import _kill_tree, find_agy, model
+from gemini_review import CACHE_TTL_S, _kill_tree, _quota_file, _quota_until, configured_timeout_s, find_agy, model
+from gemini_reminder import auto_on
+import time
 
 IDENTITY = ["-c", "user.name=gemini-reviewer", "-c", "user.email=gemini-reviewer@example.invalid", "-c", "commit.gpgsign=false"]
 
@@ -43,6 +45,23 @@ def check():
     return result
 
 
+def status():
+    result = check()
+    until = _quota_until()
+    cache = os.path.join(os.path.dirname(_quota_file()), "cache")
+    try:
+        fresh = [n for n in os.listdir(cache) if time.time() - os.path.getmtime(os.path.join(cache, n)) <= CACHE_TTL_S]
+    except OSError:
+        fresh = []
+    result.update({
+        "timeout_minutes": round(configured_timeout_s() / 60),
+        "auto": "on" if auto_on() else "off",
+        "quota_paused_until": time.strftime("%H:%M", time.localtime(until)) if until and until > time.time() else None,
+        "cached_results": len(fresh),
+    })
+    return result
+
+
 def _git(repo, *args):
     return subprocess.run(["git", *IDENTITY, "-C", repo, *args], capture_output=True, text=True, check=True).stdout.strip()
 
@@ -68,10 +87,12 @@ def sample(repo):
 def main(argv):
     if argv[:1] == ["check"]:
         print(json.dumps(check()))
+    elif argv[:1] == ["status"]:
+        print(json.dumps(status()))
     elif argv[:1] == ["sample"] and len(argv) == 2:
         print(sample(argv[1]))
     else:
-        print("usage: gemini_setup.py check | sample <dir>")
+        print("usage: gemini_setup.py check | status | sample <dir>")
     return 0
 
 

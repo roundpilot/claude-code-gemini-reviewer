@@ -22,6 +22,26 @@ class ContextTests(unittest.TestCase):
     def setUp(self):
         _isolate_env(self)
 
+    def context(self, auto=None):
+        env = dict(os.environ)
+        if auto is not None:
+            env["GEMINI_REVIEWER_AUTO"] = auto
+        p = subprocess.run([sys.executable, HOOK, r"C:\p"], capture_output=True, env=env)
+        return json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
+
+    def test_context_on_mentions_ask_and_fresh_not_prs(self):
+        c = self.context()
+        for s in ("--kind ask --question", "two fix attempts", "--fresh"):
+            self.assertIn(s, c)
+        self.assertNotIn("pull-request", c)
+
+    def test_context_auto_off(self):
+        c = self.context("off")
+        self.assertIn("only when the user asks", c)
+        self.assertNotIn("In any workflow", c)
+        self.assertNotIn("two fix attempts", c)
+        self.assertIn('sh "C:/p/bin/gemini-py"', c)
+
     def test_context_shape(self):
         p = subprocess.run([sys.executable, HOOK, r"C:\p"], capture_output=True)
         self.assertEqual((p.returncode, p.stderr), (0, b""))

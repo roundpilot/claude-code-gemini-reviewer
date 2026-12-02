@@ -81,6 +81,16 @@ class ReminderTests(unittest.TestCase):
         for name in ("gemini-reviewer:review", "gemini-reviewer:setup", "some-plugin:brainstorm"):
             self.assertIsNone(reminder({"tool_name": "Skill", "cwd": "C:/r", "tool_input": {"skill": name}}), name)
 
+    def test_auto_off_silences_every_trigger(self):
+        events = [W("C:/r/docs/superpowers/plans/x.md"), A(FINAL),
+                  {"tool_name": "Skill", "cwd": "C:/r", "tool_input": {"skill": "code-review"}}]
+        for value in ("off", "OFF", " Off "):
+            os.environ["GEMINI_REVIEWER_AUTO"] = value
+            for e in events:
+                self.assertIsNone(reminder(e, root=ROOT), (value, e))
+        os.environ["GEMINI_REVIEWER_AUTO"] = "on"
+        self.assertIsNotNone(reminder(events[0], root=ROOT))
+
     def test_task_reviewer_is_silent(self):
         self.assertIsNone(reminder(A("You are reviewing one task's implementation: first whether it matches")))
 
