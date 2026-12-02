@@ -244,6 +244,112 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("hello.py", c["files"])
         self.assertNotIn("greet.py", c["files"])
 
+    # --- 1.1.0 final-review fixes ---
+    def test_uncommitted_ignores_user_diff_settings(self):  # noprefix, forced colour, external diff tool
+        for key, value in (("diff.noprefix", "true"), ("color.ui", "always"), ("diff.external", "false")):
+            git(self.repo, "config", key, value)
+        write(os.path.join(self.repo, "greet.py"), "def greet(name):\n    return f'Hey, {name}!'\n")
+        self.assertTrue(self.code(uncommitted=True).startswith("Gemini review"))
+        self.assertIn("Hey, {name}", self.last()["greet"])
+        self.assertTrue(self.code(rng=f"{self.base}..{self.head2}").startswith("Gemini review"))
+        self.assertNotIn("\x1b[", self.last()["diff"])
+
+    def test_question_file_reaches_gemini_intact(self):  # via the CLI, as Claude runs it
+        q = 'Why does "greet" fail?\n`foo` is $(undefined)\n/api/login returns 500\n-x flag'
+        path = os.path.join(os.path.dirname(self.log), "question.txt")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(q)
+        p = subprocess.run([sys.executable, SCRIPT, "--kind", "ask", "--repo", self.repo, "--question-file", path],
+                           env=self.env_with_fake, capture_output=True)
+        self.assertTrue(p.stdout.decode("utf-8").startswith("Gemini answer"), p.stdout)
+        self.assertEqual(self.last()["question"], q)
+
+    def test_ask_sees_uncommitted_edits(self):
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        write(os.path.join(self.repo, "greet.py"), "def greet(name):\n    return f'Yo, {name}!'\n")
+        self.assertTrue(review("ask", self.repo, question="why?", uncommitted=True, agy=FAKE).startswith("Gemini answer"))
+        self.assertIn("Yo, {name}", self.last()["greet"])
+
+    def test_pr_base_is_target_branch_and_no_refs_change(self):  # a PR into a release branch, head only on origin
+        origin = os.path.join(os.path.dirname(self.repo), "origin2.git")
+        subprocess.run(["git", "init", "-q", "--bare", origin], check=True, capture_output=True)
+        git(self.repo, "push", "-q", origin, f"{self.head2}:refs/heads/main", f"{self.base}:refs/heads/release")
+        git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
+        other = os.path.join(os.path.dirname(self.repo), "other")
+        subprocess.run(["git", "clone", "-q", origin, other], check=True, capture_output=True)
+        git(other, "checkout", "-q", "release")
+        write(os.path.join(other, "release.txt"), "release only\n")
+        git(other, "add", "release.txt")
+        git(other, "commit", "-q", "-m", "release only")
+        release_tip = git(other, "rev-parse", "HEAD").strip()
+        git(other, "push", "-q", "origin", "HEAD:refs/heads/release")
+        write(os.path.join(other, "pr.txt"), "pr change\n")
+        git(other, "add", "pr.txt")
+        git(other, "commit", "-q", "-m", "pr")
+        pr_head = git(other, "rev-parse", "HEAD").strip()
+        git(other, "push", "-q", "origin", "HEAD:refs/pull/5/head")
+        merge = git(other, "commit-tree", f"{pr_head}^{{tree}}", "-p", release_tip, "-p", pr_head, "-m", "merge").strip()
+        git(other, "push", "-q", "origin", f"{merge}:refs/pull/5/merge")
+        git(self.repo, "remote", "add", "origin", origin)
+        refs_before = git(self.repo, "for-each-ref")
+        self.assertTrue(self.code(pr="5").startswith("Gemini review"))
+        diff = self.last()["diff"]
+        self.assertIn("pr.txt", diff)
+        self.assertNotIn("big.txt", diff)
+        self.assertNotIn("release.txt", diff)  # only the PR's own commit, measured from the branch it targets
+        self.assertEqual(git(self.repo, "for-each-ref"), refs_before)
+
+    def test_git_network_calls_cannot_hang(self):
+        import gemini_review
+        real = gemini_review.subprocess.run
+
+        def slow(cmd, *a, **kw):
+            if "ls-remote" in cmd:
+                self.assertEqual(kw.get("env", {}).get("GIT_TERMINAL_PROMPT"), "0")
+                self.assertTrue(kw.get("timeout"))
+                raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+            return real(cmd, *a, **kw)
+        self.add_origin_with_pr(7)
+        with mock.patch.object(gemini_review.subprocess, "run", side_effect=slow):
+            self.assertEqual(self.code(pr="7"), "Gemini skipped: couldn't fetch that pull request.")
+
+    def test_corrupt_cache_is_a_miss(self):
+        self.code()
+        cache = os.path.join(os.environ["GEMINI_REVIEWER_STATE_DIR"], "cache")
+        for content in (b"", b"\xff\xfe\x00bad"):
+            for name in os.listdir(cache):
+                with open(os.path.join(cache, name), "wb") as f:
+                    f.write(content)
+            n = self.calls()
+            self.assertTrue(self.code().startswith("Gemini review ("), content)
+            self.assertEqual(self.calls(), n + 1)
+
+    def test_cache_folder_private_and_pruned(self):
+        cache = os.path.join(os.environ["GEMINI_REVIEWER_STATE_DIR"], "cache")
+        os.makedirs(cache)
+        old = os.path.join(cache, "old.txt")
+        with open(old, "w") as f:
+            f.write("Gemini review (x):\nold\n")
+        os.utime(old, (time.time() - 25 * 3600,) * 2)
+        self.code()
+        self.assertFalse(os.path.exists(old))
+        if os.name != "nt":
+            self.assertEqual(os.stat(cache).st_mode & 0o777, 0o700)
+
+    def test_doc_change_is_a_cache_miss(self):
+        os.environ["FAKE_AGY_MODE"] = "ok"
+        review("plan", self.repo, doc=self.outside_doc, agy=FAKE)
+        n = self.calls()
+        write(self.outside_doc, "# Design v2\n")
+        review("plan", self.repo, doc=self.outside_doc, agy=FAKE)
+        self.assertEqual(self.calls(), n + 1)
+
+    def test_commands_work_with_auto_off(self):
+        env = dict(self.env_with_fake, GEMINI_REVIEWER_AUTO="off")
+        p = subprocess.run([sys.executable, SCRIPT, "--kind", "code", "--repo", self.repo, "--range", self.rng],
+                           env=env, capture_output=True)
+        self.assertTrue(p.stdout.decode("utf-8").startswith("Gemini review"))
+
     def test_skips_not_cached(self):
         self.code(mode="empty")
         n = self.calls()

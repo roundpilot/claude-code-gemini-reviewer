@@ -119,6 +119,19 @@ def find_agy():
     return next((c for c in candidates if c and os.path.isfile(c)), None)
 
 
+DIFF_FLAGS = ("--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/")  # ignore the user's diff settings
+NET_ENV = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}  # never wait for a credential prompt
+NET_TIMEOUT_S = 120
+
+
+def git_net(repo, *args):
+    try:
+        return subprocess.run(["git", "-C", repo, *args], capture_output=True, timeout=NET_TIMEOUT_S,
+                              env={**os.environ, **NET_ENV}, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 1, b"", b"timed out")
+
+
 def git(repo, *args):
     return subprocess.run(["git", "-C", repo, *args], capture_output=True)
 
@@ -146,7 +159,7 @@ def _pr_range(root, number):
     """base..head commit IDs for a GitHub pull request, without creating or moving any ref."""
     if not PR_NUMBER.match(str(number or "")):
         return None
-    heads = git(root, "ls-remote", "origin", "HEAD", f"refs/pull/{number}/head")
+    heads = git_net(root, "ls-remote", "origin", "HEAD", f"refs/pull/{number}/head", f"refs/pull/{number}/merge")
     if heads.returncode != 0:
         return None
     shas = {}
@@ -154,23 +167,28 @@ def _pr_range(root, number):
         if "\t" in line:
             sha, ref = line.split("\t", 1)
             shas[ref] = sha
-    head, base_tip = shas.get(f"refs/pull/{number}/head"), shas.get("HEAD")
+    head, base_tip, merge = shas.get(f"refs/pull/{number}/head"), shas.get("HEAD"), shas.get(f"refs/pull/{number}/merge")
     if not head or not base_tip:
         return None
-    if git(root, "fetch", "--quiet", "--no-write-fetch-head", "origin", head, base_tip).returncode != 0:
+    wanted = [head, base_tip] + ([merge] if merge else [])
+    if git_net(root, "fetch", "--quiet", "--no-write-fetch-head", "origin", *wanted).returncode != 0:
         return None
+    if merge:  # GitHub's merge preview: its first parent is the tip of the branch the PR targets
+        target = git(root, "rev-parse", "--verify", "--quiet", f"{merge}^1")
+        if target.returncode == 0:
+            base_tip = target.stdout.decode().strip()
     base = git(root, "merge-base", base_tip, head)
     return f"{base.stdout.decode().strip()}..{head}" if base.returncode == 0 else None
 
 
 def _uncommitted_diff(root):
     """Staged, unstaged and untracked (not ignored) changes against HEAD, as one binary-safe patch."""
-    parts = [git(root, "diff", "--binary", "HEAD")]
+    parts = [git(root, "diff", "--binary", *DIFF_FLAGS, "HEAD")]
     if parts[0].returncode != 0:
         return None
     files = git(root, "ls-files", "-z", "--others", "--exclude-standard")
     for name in filter(None, files.stdout.decode("utf-8", "surrogateescape").split("\0")):
-        d = git(root, "diff", "--binary", "--no-index", "--", "/dev/null", name)
+        d = git(root, "diff", "--binary", *DIFF_FLAGS, "--no-index", "--", "/dev/null", name)
         if d.returncode not in (0, 1):  # --no-index exits 1 when the files differ
             return None
         parts.append(d)
@@ -189,16 +207,27 @@ def _cache_get(key):
             return None
         with open(path, encoding="utf-8") as f:
             first, _, rest = f.read().partition("\n")
-    except OSError:
+    except (OSError, ValueError):
+        return None
+    if not first.startswith("Gemini ") or not rest.strip():
         return None
     return f"{first} (cached from {time.strftime('%H:%M', time.localtime(when))})\n{rest}"
 
 
 def _cache_put(key, text):
+    folder = os.path.dirname(_cache_file(key))
     try:
-        os.makedirs(os.path.dirname(_cache_file(key)), exist_ok=True)
-        with open(_cache_file(key), "w", encoding="utf-8") as f:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        if os.name != "nt":
+            os.chmod(folder, 0o700)  # cached reviews quote private code
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            if time.time() - os.path.getmtime(path) > CACHE_TTL_S:
+                os.remove(path)
+        tmp = _cache_file(key) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)
+        os.replace(tmp, _cache_file(key))
     except OSError:
         pass
 
@@ -217,15 +246,16 @@ def _review(kind, repo, doc, rng, agy, timeout_s, uncommitted, pr, focus, questi
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         pkg = os.path.realpath(tmp)
         patch = None
-        if kind == "code" and uncommitted:
+        if uncommitted and kind in ("code", "ask"):
             if rng or pr:
                 return skip("couldn't read the diff")
             rev = _sha(root, "HEAD")
             patch = _uncommitted_diff(root) if rev else None
             if patch is None:
                 return skip("couldn't read the diff")
-            if not patch.strip():
+            if not patch.strip() and kind == "code":
                 return skip("no changes to review")
+        if kind == "code" and uncommitted:
             log = git(root, "log", "-1", "--oneline", "HEAD").stdout
             with open(os.path.join(pkg, "review.diff"), "wb") as f:
                 f.write(patch)
@@ -241,7 +271,8 @@ def _review(kind, repo, doc, rng, agy, timeout_s, uncommitted, pr, focus, questi
             m = RANGE.match(rng or "") if "..." not in (rng or "") else None
             if not m or not _sha(root, m.group(2)):
                 return skip("couldn't read the diff")
-            diff, log = git(root, "diff", "--end-of-options", rng), git(root, "log", "--oneline", "--end-of-options", rng)
+            diff = git(root, "diff", "--no-color", "--no-ext-diff", "--end-of-options", rng)
+            log = git(root, "log", "--oneline", "--no-color", "--end-of-options", rng)
             if diff.returncode != 0 or log.returncode != 0:
                 return skip("couldn't read the diff")
             with open(os.path.join(pkg, "review.diff"), "wb") as f:
@@ -255,6 +286,9 @@ def _review(kind, repo, doc, rng, agy, timeout_s, uncommitted, pr, focus, questi
             with open(os.path.join(pkg, "question.md"), "w", encoding="utf-8") as f:
                 f.write(question)
             rev = _sha(root, "HEAD")
+            if patch:
+                with open(os.path.join(pkg, "review.diff"), "wb") as f:
+                    f.write(patch)
         elif kind in ("design", "plan") and doc:
             rev = _sha(root, "HEAD")
         else:
@@ -284,7 +318,7 @@ def _review(kind, repo, doc, rng, agy, timeout_s, uncommitted, pr, focus, questi
         if rev and git(root, "worktree", "add", "--detach", wt, rev).returncode != 0:
             return skip("agy failed")
         try:
-            if patch and git(wt, "apply", "--binary", "--whitespace=nowarn", os.path.join(pkg, "review.diff")).returncode != 0:
+            if patch and patch.strip() and git(wt, "apply", "--binary", "--whitespace=nowarn", os.path.join(pkg, "review.diff")).returncode != 0:
                 return skip("couldn't read the diff")
             result = _run(agy, kind, pkg, wt if rev else pkg, timeout_s, words)
             if not result.startswith("Gemini skipped"):
@@ -366,8 +400,12 @@ def main(argv):
         p.add_argument("--pr")
         p.add_argument("--focus")
         p.add_argument("--question")
+        p.add_argument("--question-file")
         p.add_argument("--fresh", action="store_true")
         a = p.parse_args(argv)
+        if a.question_file:
+            with open(a.question_file, encoding="utf-8") as f:
+                a.question = f.read()
         print(review(a.kind, a.repo, doc=a.doc, rng=a.rng, uncommitted=a.uncommitted, pr=a.pr, focus=a.focus,
                      question=a.question, fresh=a.fresh))
     except (Exception, SystemExit):

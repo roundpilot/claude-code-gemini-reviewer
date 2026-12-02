@@ -3,7 +3,7 @@
 ## 1.1.0 (2026-12-02)
 
 - Review uncommitted changes: `/gemini-reviewer:review my uncommitted changes`.
-- Review a GitHub pull request by number; nothing in your repo changes.
+- Review a GitHub pull request by number, against the branch it targets.
 - Focus a review on security, performance, tests, simplicity, correctness or accessibility.
 - `/gemini-reviewer:ask`: ask Gemini a question about the codebase, read-only.
 - Claude may ask Gemini after two failed fix attempts, when automatic reviews are on.

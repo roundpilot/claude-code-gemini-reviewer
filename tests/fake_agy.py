@@ -36,6 +36,7 @@ entry = {
     "child_pid": child.pid if child else None,
     "files": sorted(os.listdir(".")),
     "greet": open("greet.py", encoding="utf-8").read() if os.path.exists("greet.py") else None,
+    "question": open(os.path.join(pkg, "question.md"), encoding="utf-8").read() if pkg and os.path.exists(os.path.join(pkg, "question.md")) else None,
 }
 with open(os.environ["FAKE_AGY_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps(entry) + "\n")

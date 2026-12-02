@@ -37,6 +37,8 @@ class ContextTests(unittest.TestCase):
 
     def test_context_auto_off(self):
         c = self.context("off")
+        self.assertNotIn("Keep starting Gemini reviews", c)
+        self.assertIn("--question-file", c)
         self.assertIn("only when the user asks", c)
         self.assertNotIn("In any workflow", c)
         self.assertNotIn("two fix attempts", c)

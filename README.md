@@ -154,9 +154,21 @@ Nothing to do. When Claude reviews a design, a plan or code, or a review skill l
 | `/gemini-reviewer:status` | Shows the model, sign-in, time limit, automatic reviews on or off, any quota pause, and reused results. |
 | `/gemini-reviewer:setup` | Installs and signs in `agy`, checks the model, runs a test review. |
 
-Uncommitted changes and pull requests are reviewed only when you ask. Claude never starts them by itself.
+Uncommitted changes and pull requests are reviewed only when you ask. Claude never starts them by itself. A pull request is compared with the branch it targets; its commits are downloaded into git's storage, but no branch or ref in your repo changes.
+
+With automatic reviews on, Claude may also ask Gemini for a second opinion by itself after two failed attempts to fix the same problem.
 
 **Unchanged work isn't reviewed twice.** If Gemini already reviewed exactly the same thing (same content, model and focus) in the last 24 hours, you get that result straight away, marked `(cached from 14:02)`. Ask for "a fresh review" to run it again.
+
+### Settings
+
+All optional, in the `env` section of `~/.claude/settings.json`; start a new session after changing them.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `GEMINI_REVIEWER_MODEL` | `gemini-4-neon-high` | Which Gemini model and reasoning level reviews (see below) |
+| `GEMINI_REVIEWER_TIMEOUT` | `30` | Time limit per review, in minutes |
+| `GEMINI_REVIEWER_AUTO` | `on` | `off`: Gemini runs only when you ask |
 
 ### Turning automatic reviews off
 
