@@ -83,7 +83,13 @@ Per-task reviews stay Claude-only: a plan can have twenty tasks, and Gemini on e
 
 ### 1. Install the plugin
 
-In Claude Code:
+**Claude desktop app:** type `/plugin` (or use **+ → Plugins** next to the message box). On the plugins page, add a marketplace from GitHub with this URL, then install **gemini-reviewer** from it:
+
+```text
+https://github.com/roundpilot/claude-code-gemini-reviewer
+```
+
+**Claude Code in a terminal or an IDE:**
 
 ```text
 /plugin marketplace add roundpilot/claude-code-gemini-reviewer
