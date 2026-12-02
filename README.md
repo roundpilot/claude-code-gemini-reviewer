@@ -4,7 +4,7 @@
 
 **A Claude Code plugin that adds Google's Gemini as a second reviewer, beside Claude.**
 
-![version](https://img.shields.io/badge/version-1.0.0-6f42c1)
+![version](https://img.shields.io/badge/version-1.0.1-6f42c1)
 ![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f)
 ![for](https://img.shields.io/badge/for-Claude%20Code-d97757)
 ![reviewer](https://img.shields.io/badge/reviewer-Gemini%20via%20Antigravity-1a73e8)
@@ -80,10 +80,11 @@ Per-task reviews stay Claude-only: a plan can have twenty tasks, and Gemini on e
 - **Claude Code** on Windows, macOS or Linux (including WSL)
 - **Python 3.10+** and **git**. On macOS, the Python Apple ships is 3.9: install a newer one with `brew install python` or from python.org.
 - **A Google account whose plan includes a strong Gemini model** (setup checks this for you)
+- **A local session.** Gemini runs through `agy` on your own computer, so the plugin works in terminal, IDE and desktop-app sessions on your machine (or over SSH), not in cloud sessions.
 
 ### 1. Install the plugin
 
-**Claude desktop app:** type `/plugin` (or use **+ → Plugins** next to the message box). On the plugins page, add a marketplace from GitHub with this URL, then install **gemini-reviewer** from it:
+**Claude desktop app:** type `/plugin` (or use **+ → Plugins** next to the message box). On the plugins page, add a marketplace from GitHub with this URL, then install **gemini-reviewer** from it. When asked for a scope, choose **user**, so it works in every project:
 
 ```text
 https://github.com/roundpilot/claude-code-gemini-reviewer
@@ -114,7 +115,7 @@ Start a new Claude Code session, then:
 Setup walks through the rest and stops at the first thing that needs you:
 
 1. Checks Python and git.
-2. If Google's `agy` command-line tool is missing, gives you the official installer as one `!` line to run.
+2. If Google's `agy` command-line tool is missing, installs it with Google's official installer once you approve. In auto mode, which blocks that, it gives you the installer as one `!` line to run instead.
 3. If you're not signed in, tells you the one command to run in a terminal. Sign in with your Google account, then type `/exit`.
 4. Checks the reviewer model is available on your account, and lists the ones that are if it isn't.
 5. Runs a 30-second test review on a tiny sample repo with a planted bug, and shows you Gemini catching it.
@@ -234,7 +235,7 @@ Every problem ends in one line starting `Gemini skipped:`, and Claude carries on
 | `empty reply` | Gemini answered with nothing. Try again. |
 | `agy failed` | Run `/gemini-reviewer:setup`: it checks sign-in and whether your model still exists (Google renames them; see *Choosing the model and reasoning level*). Otherwise run `agy` in a terminal, often quota or an update. |
 
-**The plugin doesn't seem to do anything.** Start a new session after installing; plugins load at session start. Then run `/code-review` on a branch: a "Gemini review" reminder should appear.
+**The plugin doesn't seem to do anything, or `/gemini-reviewer:review` "isn't installed".** Start a new session after installing; plugins load at session start. Check the session runs on your computer, not in the cloud. In the desktop app, **+ → Plugins → Manage plugins** should list gemini-reviewer as enabled; if it was installed for one project only, reinstall it with **user** scope. Then run `/code-review` on a branch: a "Gemini review" reminder should appear.
 
 **Install fails with a git error.** Check you can reach GitHub: `git ls-remote https://github.com/roundpilot/claude-code-gemini-reviewer.git` should print a line ending in `refs/heads/main`.
 

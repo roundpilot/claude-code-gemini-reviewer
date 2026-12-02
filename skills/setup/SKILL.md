@@ -25,12 +25,14 @@ If the output is not JSON, say "Python 3.10 isn't installed." and stop. On macOS
 
 ## 3. agy
 
-`agy` null: say "agy isn't installed." Ask the user to run Google's installer themselves by typing this line in this session (auto mode blocks piping a downloaded script into a shell, so don't run it yourself):
+`agy` null: say "agy isn't installed." Show the install command for the platform and run it (**background**); Claude Code's permission prompt is the user's approval.
 
-- `windows`: `! powershell -NoProfile -Command "irm https://antigravity.google/cli/install.ps1 | iex"`
-- `linux` or `macos`: `! curl -fsSL https://antigravity.google/cli/install.sh | bash`
+- `windows`: `powershell -NoProfile -Command "irm https://antigravity.google/cli/install.ps1 | iex"`
+- `linux` or `macos`: `curl -fsSL https://antigravity.google/cli/install.sh | bash`
 
-When they say it's done, run step 1 again. Still null: say "Couldn't find agy after installing." and stop.
+If running it is blocked (auto mode refuses to pipe a downloaded script into a shell), don't look for another way: ask the user to run it themselves by typing the same command after `! ` in this session, and to tell you when it's done.
+
+When it finishes, run step 1 again. Still null: say "Couldn't find agy after installing." and stop.
 
 ## 4. Sign-in
 

@@ -1,6 +1,6 @@
 {
   "name": "gemini-reviewer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Claude Code plugin: a second opinion from Gemini on your design, plan and final code reviews, through Google Antigravity.",
   "author": {
     "name": "roundpilot"

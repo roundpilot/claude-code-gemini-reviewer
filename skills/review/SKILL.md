@@ -5,7 +5,7 @@ description: Run a Gemini review of a design doc, a plan or a commit range when 
 
 # Gemini review on request
 
-1. Work out what to review from the user's words:
+1. Work out what to review from the user's words. If you can't tell (for example a name that matches no file, branch or commit), say what you looked for and ask for a design doc, a plan, a branch or a commit range; don't guess.
    - a design doc → `--kind design --doc "<path>"`
    - a plan → `--kind plan --doc "<path>"`
    - code → `--kind code --range <base>..<head>`, plus the plan or spec as `--doc` when there is one. With no range given, review the current branch: `<base>` is `git merge-base <default branch> HEAD`, `<head>` is `HEAD`, both as full commit IDs.

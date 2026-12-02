@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 (2026-12-02)
+
+- Setup runs Google's agy installer after you approve; a `!` line only if blocked.
+- README: installing from the Claude desktop app's plugin page, with user scope.
+- README: local sessions only; cloud sessions can't reach your agy sign-in.
+- `/gemini-reviewer:review` asks what to review when the request is unclear.
+- README and rules no longer assume any particular workflow plugin.
+
 ## 1.0.0 (2026-12-01)
 
 - Gemini reviews designs, plans and code beside Claude, in any workflow.
