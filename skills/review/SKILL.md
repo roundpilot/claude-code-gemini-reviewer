@@ -5,7 +5,11 @@ description: Run a Gemini review of a design doc, a plan, a commit range or bran
 
 # Gemini review on request
 
-1. Work out what to review from the user's words. If you can't tell (for example a name that matches no file, branch or commit), say what you looked for and ask for a design doc, a plan, a branch, a commit range, "uncommitted changes" or a pull request number; don't guess.
+1. If the user typed nothing after the command, ask with one multiple-choice question (your AskUserQuestion tool), then continue with their answers:
+   - **What to review:** The current branch (Recommended), My uncommitted changes, A pull request, A design doc or plan. For a pull request, then ask its number; for a doc, ask which file.
+   - **Focus** (multiple choice, optional): Security, Performance, Tests, Simplicity, Correctness, Accessibility.
+
+   Otherwise, work out what to review from the user's words. If you can't tell (for example a name that matches no file, branch or commit), say what you looked for and ask for a design doc, a plan, a branch, a commit range, "uncommitted changes" or a pull request number; don't guess.
    - a design doc → `--kind design --doc "<path>"`
    - a plan → `--kind plan --doc "<path>"`
    - code on a branch or range → `--kind code --range <base>..<head>`, plus the plan or spec as `--doc` when there is one. With no range given, review the current branch: `<base>` is `git merge-base <default branch> HEAD`, `<head>` is `HEAD`, both as full commit IDs.

@@ -160,6 +160,22 @@ With automatic reviews on, Claude may also ask Gemini for a second opinion by it
 
 **Unchanged work isn't reviewed twice.** If Gemini already reviewed exactly the same thing (same content, model and focus) in the last 24 hours, you get that result straight away, marked `(cached from 14:02)`. Ask for "a fresh review" to run it again.
 
+### Use cases
+
+| You want to… | Type |
+|---|---|
+| Check your work before committing | `/gemini-reviewer:review my uncommitted changes` |
+| Get a second opinion on a branch before merging | `/gemini-reviewer:review the current branch` |
+| Review someone's pull request | `/gemini-reviewer:review PR 42` |
+| Look for security holes in a change | `/gemini-reviewer:review my uncommitted changes, focus on security` |
+| Sanity-check a design or plan before building it | `/gemini-reviewer:review docs/plans/new-billing.md` |
+| Get unstuck on a bug Claude can't fix | `/gemini-reviewer:ask why does login time out after a password reset?` |
+| Understand unfamiliar code | `/gemini-reviewer:ask how does the payment retry logic work?` |
+| Run a review again after it was reused | `/gemini-reviewer:review the current branch, fresh` |
+| Check everything is set up | `/gemini-reviewer:status` |
+
+Type `/gemini-reviewer:review` on its own and Claude asks what to review (the current branch, your uncommitted changes, a pull request or a document) and whether to focus on anything.
+
 ### Settings
 
 All optional, in the `env` section of `~/.claude/settings.json`; start a new session after changing them.

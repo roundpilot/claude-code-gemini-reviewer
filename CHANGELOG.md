@@ -10,6 +10,7 @@
 - `GEMINI_REVIEWER_AUTO=off` makes Gemini run only when you ask.
 - An unchanged review from the last 24 hours is reused instantly; ask for a fresh one.
 - `/gemini-reviewer:status` shows model, sign-in, limits, quota pause and reused results.
+- `/gemini-reviewer:review` on its own asks what to review and the focus.
 
 ## 1.0.4 (2026-12-02)
 
