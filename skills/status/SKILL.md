@@ -22,7 +22,9 @@ Show a short table, values only:
 | Model | `model`, and "not available" if `model_ok` is false |
 | Time limit | `timeout_minutes` minutes |
 | Automatic reviews | `auto` |
-| Quota | "paused until `quota_paused_until`" or "available" |
+| Gemini quota, 5 hours | from `quota_5h`: "98% left, resets in 4h 46m (13:11)", or "unknown" if null |
+| Gemini quota, weekly | from `quota_weekly`: "36% left, resets in 5d 0h (Tue 08 Dec 08:58)", or "unknown" if null |
+| Reviews | "paused until `quota_paused_until`" if set, otherwise "running" |
 | Reused results | `cached_results` from the last 24 hours |
 
-If agy is missing, signed out or the model isn't available, end with: "Run /gemini-reviewer:setup."
+If agy is missing, signed out or the model isn't available, end with: "Run /gemini-reviewer:setup." If a quota is at 10% or less, add one line saying reviews may pause when it runs out.

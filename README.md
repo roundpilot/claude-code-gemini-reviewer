@@ -4,7 +4,7 @@
 
 **A Claude Code plugin that adds Google's Gemini as a second reviewer, beside Claude.**
 
-![version](https://img.shields.io/badge/version-1.1.0-6f42c1)
+![version](https://img.shields.io/badge/version-1.2.0-6f42c1)
 ![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f)
 ![for](https://img.shields.io/badge/for-Claude%20Code-d97757)
 ![reviewer](https://img.shields.io/badge/reviewer-Gemini%20via%20Antigravity-1a73e8)
@@ -151,7 +151,7 @@ Nothing to do. When Claude reviews a design, a plan or code, or a review skill l
 |---|---|
 | `/gemini-reviewer:review` | Reviews a design doc, a plan, a branch or commit range, your **uncommitted changes**, or a GitHub **pull request**. Add a focus: security, performance, tests, simplicity, correctness or accessibility. |
 | `/gemini-reviewer:ask` | Asks Gemini a question about the codebase, for a second opinion on a bug or a design. Read-only, like reviews. |
-| `/gemini-reviewer:status` | Shows the model, sign-in, time limit, automatic reviews on or off, any quota pause, and reused results. |
+| `/gemini-reviewer:status` | Shows the model, sign-in, time limit, automatic reviews on or off, your Gemini quota (% left of the 5-hour and weekly limits, and when each resets), any quota pause, and reused results. |
 | `/gemini-reviewer:setup` | Installs and signs in `agy`, checks the model, runs a test review. |
 
 Uncommitted changes and pull requests are reviewed only when you ask. Claude never starts them by itself. A pull request is compared with the branch it targets; its commits are downloaded into git's storage, but no branch or ref in your repo changes.
@@ -172,7 +172,7 @@ With automatic reviews on, Claude may also ask Gemini for a second opinion by it
 | Get unstuck on a bug Claude can't fix | `/gemini-reviewer:ask why does login time out after a password reset?` |
 | Understand unfamiliar code | `/gemini-reviewer:ask how does the payment retry logic work?` |
 | Run a review again after it was reused | `/gemini-reviewer:review the current branch, fresh` |
-| Check everything is set up | `/gemini-reviewer:status` |
+| Check everything is set up, or how much Gemini quota is left | `/gemini-reviewer:status` |
 
 Type `/gemini-reviewer:review` on its own and Claude asks what to review (the current branch, your uncommitted changes, a pull request or a document) and whether to focus on anything.
 

@@ -45,6 +45,46 @@ def check():
     return result
 
 
+def _resets_in(seconds):
+    if seconds <= 0:
+        return "now"
+    if seconds < 3600:
+        return f"{max(1, -(-int(seconds) // 60))}m"
+    if seconds < 86400:
+        return f"{int(seconds // 3600)}h {int(seconds % 3600 // 60)}m"
+    return f"{int(seconds // 86400)}d {int(seconds % 86400 // 3600)}h"
+
+
+def _quota(agy):
+    """The Gemini group's 5-hour and weekly quota from `agy usage --json`, or (None, None)."""
+    from datetime import datetime
+    cmd = ([sys.executable, agy] if agy.endswith(".py") else [agy]) + ["usage", "--json"]
+    try:
+        with tempfile.TemporaryFile() as out:
+            p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                 start_new_session=(os.name != "nt"))
+            try:
+                p.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                _kill_tree(p)
+                return None, None
+            out.seek(0)
+            data = json.loads(out.read().decode("utf-8", "replace"))["command"]["data"]
+        group = next(g for g in data["groups"] if g["name"].lower().startswith("gemini"))
+        found = {}
+        for b in group["buckets"]:
+            reset = datetime.fromisoformat(b["reset_time"].replace("Z", "+00:00")).timestamp()
+            left = reset - time.time()
+            found[b["window"]] = {
+                "remaining_percent": round(float(b["remaining_fraction"]) * 100),
+                "resets_in": _resets_in(left),
+                "resets_at": time.strftime("%H:%M" if b["window"] == "5h" else "%a %d %b %H:%M", time.localtime(reset)),
+            }
+        return found.get("5h"), found.get("weekly")
+    except Exception:
+        return None, None
+
+
 def status():
     result = check()
     until = _quota_until()
@@ -53,7 +93,10 @@ def status():
         fresh = [n for n in os.listdir(cache) if time.time() - os.path.getmtime(os.path.join(cache, n)) <= CACHE_TTL_S]
     except OSError:
         fresh = []
+    five, weekly = _quota(result["agy"]) if result["agy"] and result["signed_in"] else (None, None)
     result.update({
+        "quota_5h": five,
+        "quota_weekly": weekly,
         "timeout_minutes": round(configured_timeout_s() / 60),
         "auto": "on" if auto_on() else "off",
         "quota_paused_until": time.strftime("%H:%M", time.localtime(until)) if until and until > time.time() else None,

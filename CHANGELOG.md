@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 (2026-12-03)
+
+- `/gemini-reviewer:status` shows Gemini quota left for 5-hour and weekly limits.
+- It also shows when each limit resets, in hours and minutes.
+
 ## 1.1.0 (2026-12-02)
 
 - Review uncommitted changes: `/gemini-reviewer:review my uncommitted changes`.

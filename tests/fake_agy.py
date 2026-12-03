@@ -7,6 +7,21 @@ import time
 
 sys.stdout.reconfigure(encoding="utf-8")
 argv = sys.argv[1:]
+if argv[:1] == ["usage"]:  # handled before any log access
+    from datetime import datetime, timedelta, timezone
+    if os.environ.get("FAKE_AGY_USAGE") == "missing":
+        print("unknown command: usage", file=sys.stderr)
+        sys.exit(2)
+    now = datetime.now(timezone.utc)
+    iso = lambda d: (now + d).strftime("%Y-%m-%dT%H:%M:%SZ")
+    group = lambda name, a, b: {"name": name, "buckets": [
+        {"id": "w", "window": "weekly", "remaining_fraction": a[0], "reset_time": a[1]},
+        {"id": "f", "window": "5h", "remaining_fraction": b[0], "reset_time": b[1]}]}
+    data = {"groups": [
+        group("Claude and GPT models", (1, "1970-01-01T00:00:00Z"), (1, "1970-01-01T00:00:00Z")),
+        group("Gemini Models", (0.3647, iso(timedelta(days=5, minutes=1))), (0.9751, iso(timedelta(hours=4, minutes=47, seconds=30))))]}
+    print(json.dumps({"status": "SUCCESS", "response": "", "command": {"name": "usage", "data": data}}))
+    sys.exit(0)
 if argv[:1] == ["models"]:  # handled before any log access
     models = os.environ.get("FAKE_AGY_MODELS", "ready")
     if models == "hang_child":  # a lingering child holding stdout, then a hang

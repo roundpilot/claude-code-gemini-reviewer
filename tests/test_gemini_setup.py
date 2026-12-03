@@ -105,6 +105,28 @@ class SetupTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready"}):
             self.assertIsNone(status()["quota_paused_until"])
 
+    def test_status_quota_percent_and_reset(self):
+        from gemini_setup import status
+        with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready"}):
+            s = status()
+        self.assertEqual(s["quota_5h"]["remaining_percent"], 98)
+        self.assertEqual(s["quota_5h"]["resets_in"], "4h 47m")
+        self.assertRegex(s["quota_5h"]["resets_at"], r"^\d\d:\d\d$")
+        self.assertEqual(s["quota_weekly"]["remaining_percent"], 36)
+        self.assertEqual(s["quota_weekly"]["resets_in"], "5d 0h")
+        self.assertRegex(s["quota_weekly"]["resets_at"], r"^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2} \d\d:\d\d$")
+
+    def test_status_quota_unavailable(self):  # an older agy without `usage`, or signed out
+        from gemini_setup import status
+        with mock.patch.dict(os.environ, {"GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready", "FAKE_AGY_USAGE": "missing"}):
+            s = status()
+        self.assertEqual((s["quota_5h"], s["quota_weekly"]), (None, None))
+
+    def test_resets_in_format(self):
+        from gemini_setup import _resets_in
+        for seconds, text in ((45, "1m"), (59 * 60, "59m"), (3 * 3600 + 5 * 60, "3h 5m"), (26 * 3600, "1d 2h"), (-10, "now")):
+            self.assertEqual(_resets_in(seconds), text, seconds)
+
     def test_cli_status_prints_json(self):
         env = {**os.environ, "GEMINI_REVIEWER_AGY": FAKE, "FAKE_AGY_MODELS": "ready"}
         p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "scripts", "gemini_setup.py"), "status"],
